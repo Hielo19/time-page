@@ -1,0 +1,5 @@
+node_modules/
+dist/
+*.log
+.esbuild-tmp/
+.DS_Store

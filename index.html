@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>时间页 · 世界时钟</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+  </head>
+  <body>
+    <div class="app-bg" aria-hidden="true"></div>
+
+    <main id="page" class="page">
+      <header class="page__head">
+        <p class="brand">TIME PAGE <span class="brand__sub">世界时钟</span></p>
+        <div class="head__right">
+          <button id="back-local" class="ghost-btn" type="button" hidden data-interactive>回到本地</button>
+          <p class="hint">点击空白 · 全屏时间</p>
+        </div>
+      </header>
+
+      <section class="hero" data-interactive>
+        <p class="hero__label" id="hero-label">本地时间</p>
+        <p class="hero__clock">
+          <span class="hero__hhmm" id="hero-time">--:--</span><span class="hero__seconds" id="hero-seconds">:--</span>
+        </p>
+        <p class="hero__date" id="hero-date">--</p>
+        <p class="hero__meta" id="hero-meta">--</p>
+      </section>
+
+      <section class="cities">
+        <div class="cities__head">
+          <p class="cities__title">国家时间</p>
+          <button id="shuffle-cities" class="shuffle-btn" type="button" data-interactive>换一批</button>
+        </div>
+        <div class="cities__grid" id="cities-grid"></div>
+      </section>
+    </main>
+
+    <button id="globe-trigger" class="globe-trigger" type="button" aria-label="打开地球选择城市">
+      <span class="globe-trigger__canvas" id="mini-globe">
+        <svg class="globe-trigger__fallback" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="44" fill="#ededed" />
+          <g fill="none" stroke="#c3c3c3" stroke-width="0.9">
+            <ellipse cx="50" cy="50" rx="44" ry="17" />
+            <ellipse cx="50" cy="50" rx="44" ry="33" />
+            <ellipse cx="50" cy="50" rx="17" ry="44" />
+            <ellipse cx="50" cy="50" rx="33" ry="44" />
+            <line x1="6" y1="50" x2="94" y2="50" />
+          </g>
+        </svg>
+      </span>
+      <span class="globe-trigger__label">世界</span>
+      <span class="tilt-edge tilt-edge--top"></span>
+      <span class="tilt-edge tilt-edge--bottom"></span>
+      <span class="tilt-edge tilt-edge--left"></span>
+      <span class="tilt-edge tilt-edge--right"></span>
+    </button>
+
+    <div id="globe-modal" class="globe-modal" hidden>
+      <div class="globe-modal__backdrop" id="globe-backdrop"></div>
+      <div class="globe-modal__stage" id="globe-stage"></div>
+      <div class="globe-modal__hud">
+        <button id="globe-close" class="globe-close" type="button" aria-label="关闭地球">×</button>
+        <p class="globe-hint" id="globe-hint">拖动旋转 · 点击国家选择时间</p>
+        <div class="globe-card" id="globe-card" hidden>
+          <p class="globe-card__country" id="globe-card-country">--</p>
+          <p class="globe-card__capital" id="globe-card-capital">--</p>
+          <p class="globe-card__time" id="globe-card-time">--:--</p>
+          <p class="globe-card__meta" id="globe-card-meta">--</p>
+          <p class="globe-card__note" id="globe-card-note" hidden></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="focus" class="focus" hidden>
+      <p class="focus__time">
+        <span id="focus-time">--:--</span><span class="focus__seconds" id="focus-seconds">:--</span>
+      </p>
+      <p class="focus__date" id="focus-date">--</p>
+      <p class="focus__exit">点击任意处返回</p>
+    </div>
+
+    <div id="search" class="search" hidden data-interactive>
+      <div class="search__panel">
+        <input
+          id="search-input"
+          class="search__input"
+          type="text"
+          placeholder="搜索国家或首都 · Esc 关闭"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <ul id="search-results" class="search__results"></ul>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

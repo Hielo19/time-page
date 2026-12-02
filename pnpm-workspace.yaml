@@ -1,0 +1,11 @@
+# pnpm 11 起构建脚本需在 allowBuilds 中显式声明；
+# esbuild 的 postinstall 只是校验自身二进制，这里选择跳过，
+# 运行时由 @esbuild/win32-x64 提供可执行文件。
+allowBuilds:
+  esbuild: false
+
+# 关闭新包发布时长门槛，确保依赖正常链接
+minimumReleaseAge: 0
+
+# 使用提升式 node_modules，避免 Windows junction 解析问题
+nodeLinker: hoisted
