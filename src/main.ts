@@ -618,6 +618,6 @@ window.setInterval(() => {
 // PWA：生产环境注册 Service Worker，安装后离线可用
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js');
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
   });
 }

@@ -35,5 +35,7 @@ function serviceWorkerManifest(): Plugin {
 }
 
 export default defineConfig({
+  // GitHub Pages 项目页部署在 /time-page/ 下；本地构建保持根路径
+  base: process.env.GITHUB_ACTIONS ? '/time-page/' : '/',
   plugins: [serviceWorkerManifest()],
 });

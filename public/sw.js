@@ -1,5 +1,9 @@
-/* 时间页 Service Worker：预缓存全部构建产物，离线可用。 */
+/* 时间页 Service Worker：预缓存全部构建产物，离线可用。
+ * 兼容部署在子路径（如 GitHub Pages 项目页 /time-page/）的情形：
+ * 所有缓存 key 都基于 sw.js 所在目录解析。 */
 const CACHE = 'time-page-v3';
+const SCOPE = new URL('./', self.location.href);
+const resolve = (path) => new URL(String(path).replace(/^\/+/, ''), SCOPE).href;
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -18,12 +22,14 @@ self.addEventListener('activate', (event) => {
 
 async function precache() {
   const cache = await caches.open(CACHE);
-  let urls = ['/', '/index.html'];
+  const urls = [SCOPE.href, resolve('index.html')];
   try {
-    const response = await fetch('/sw-manifest.json', { cache: 'no-store' });
+    const response = await fetch(resolve('sw-manifest.json'), { cache: 'no-store' });
     if (response.ok) {
       const list = await response.json();
-      if (Array.isArray(list)) urls = urls.concat(list);
+      if (Array.isArray(list)) {
+        for (const item of list) urls.push(resolve(item));
+      }
     }
   } catch {
     /* manifest 不存在时只缓存首页 */
@@ -59,13 +65,14 @@ self.addEventListener('fetch', (event) => {
 
 async function navigationHandler(request) {
   const cache = await caches.open(CACHE);
+  const indexUrl = resolve('index.html');
   try {
     // no-store：绕开 HTTP 缓存，保证每次都能拿到最新 HTML
     const fresh = await fetch(request, { cache: 'no-store' });
-    if (fresh.ok) cache.put('/index.html', fresh.clone());
+    if (fresh.ok) cache.put(indexUrl, fresh.clone());
     return fresh;
   } catch {
-    return (await cache.match('/index.html')) || (await cache.match('/')) || Response.error();
+    return (await cache.match(indexUrl)) || (await cache.match(SCOPE.href)) || Response.error();
   }
 }
 

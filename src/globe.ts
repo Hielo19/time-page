@@ -552,7 +552,7 @@ class GlobeView {
 let countriesPromise: Promise<CountryFeature[]> | null = null;
 
 export function loadCountries(): Promise<CountryFeature[]> {
-  countriesPromise ??= fetch('/data/countries.geojson')
+  countriesPromise ??= fetch(`${import.meta.env.BASE_URL}data/countries.geojson`)
     .then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json() as Promise<{ features: CountryFeature[] }>;
