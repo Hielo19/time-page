@@ -27,6 +27,7 @@ const dom = {
   helpToggle: byId('help-toggle'),
   helpPanel: byId('help-panel'),
   appVersion: byId('app-version'),
+  tileTip: byId('tile-tip'),
   updateToast: byId('update-toast'),
   updateReload: byId('update-reload'),
   globeTrigger: byId('globe-trigger'),
@@ -132,15 +133,50 @@ function resetTilt(element: HTMLElement, edges: EdgeSet): void {
   edges.right.style.opacity = '0';
 }
 
-function bindTilt(element: HTMLElement): void {
+function positionTileTip(event: PointerEvent): void {
+  const gap = 14;
+  const rect = dom.tileTip.getBoundingClientRect();
+  let left = event.clientX + gap;
+  let top = event.clientY + gap;
+  if (left + rect.width > window.innerWidth - 8) left = event.clientX - rect.width - gap;
+  if (top + rect.height > window.innerHeight - 8) top = event.clientY - rect.height - gap;
+  dom.tileTip.style.left = `${Math.max(8, left)}px`;
+  dom.tileTip.style.top = `${Math.max(8, top)}px`;
+}
+
+function showTileTip(city: City, event: PointerEvent): void {
+  const solar = solarTimes(city.lat, city.lng, city.tz);
+  dom.tileTip.replaceChildren();
+  const name = document.createElement('span');
+  name.className = 'tile-tip__name';
+  name.textContent = `${city.country} · ${city.capital}`;
+  const meta = document.createElement('span');
+  meta.className = 'tile-tip__meta';
+  meta.textContent = solar
+    ? `日出 ${formatMinutes(solar.sunrise)} · 日落 ${formatMinutes(solar.sunset)}`
+    : '—';
+  dom.tileTip.append(name, meta);
+  dom.tileTip.hidden = false;
+  positionTileTip(event);
+}
+
+function bindTilt(element: HTMLElement, city?: City): void {
   const edges = edgesOf(element);
   const move = (event: PointerEvent): void => {
     const rect = element.getBoundingClientRect();
     const px = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
     const py = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
     applyTilt(element, edges, px, py);
+    if (city && !dom.tileTip.hidden) positionTileTip(event);
   };
-  const leave = (): void => resetTilt(element, edges);
+  const enter = (event: PointerEvent): void => {
+    if (city) showTileTip(city, event);
+  };
+  const leave = (): void => {
+    resetTilt(element, edges);
+    if (city) dom.tileTip.hidden = true;
+  };
+  element.addEventListener('pointerenter', enter);
   element.addEventListener('pointermove', move);
   element.addEventListener('pointerleave', leave);
   element.addEventListener('pointercancel', leave);
@@ -191,7 +227,7 @@ function renderCityTiles(cities: City[]): void {
       `</span>`,
       EDGES_MARKUP,
     ].join('');
-    bindTilt(tile);
+    bindTilt(tile, city);
     tile.addEventListener('click', (event) => {
       event.stopPropagation();
       void pickFromHome(city);
@@ -264,11 +300,6 @@ function updateTiles(): void {
       cross.textContent = label;
       cross.hidden = label === '';
     }
-
-    const solar = solarTimes(city.lat, city.lng, city.tz);
-    tile.title = solar
-      ? `${city.country} · ${city.capital}\n日出 ${formatMinutes(solar.sunrise)} · 日落 ${formatMinutes(solar.sunset)}`
-      : `${city.country} · ${city.capital}`;
   });
 }
 
