@@ -159,6 +159,23 @@ function buildEarthTexture(features: CountryFeature[]): THREE.CanvasTexture {
           }
         }
       }
+
+      // 南极洲数据最南只到 -85.6°，贴图底部（南极点附近）补满陆地，避免极冠露出海洋色
+      if (String(feature.id) === '010') {
+        let southY = 0;
+        for (const polygon of polygonsOf(feature)) {
+          for (const ring of polygon) {
+            for (const point of ring as number[][]) {
+              const y = ((90 - (point[1] as number)) / 180) * canvas.height;
+              if (y > southY) southY = y;
+            }
+          }
+        }
+        if (southY > 0 && southY < canvas.height) {
+          ctx.fillStyle = index % 2 === 0 ? colors.land : colors.landAlt;
+          ctx.fillRect(0, southY, canvas.width, canvas.height - southY);
+        }
+      }
     }
   }
 
