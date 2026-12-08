@@ -778,7 +778,7 @@ export class WorldGlobe {
     this.el.cardTime.textContent = '暂无数据';
     this.el.cardMeta.textContent = '该地区没有内置的时区数据';
     this.el.cardNote.hidden = false;
-    this.el.cardNote.textContent = '可在 src/data/cities.ts 中补充';
+    this.el.cardNote.textContent = '暂未收录，敬请期待';
   }
 }
 
