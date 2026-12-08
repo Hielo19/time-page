@@ -309,12 +309,6 @@ export function cityByNum(num: string | number | null | undefined): City | undef
   return byNum.get(String(num).padStart(3, '0'));
 }
 
-/** 按 IANA 时区查首都。 */
-export function cityByTz(tz: string): City | undefined {
-  const iso = TZ_TO_ISO[tz];
-  return cityByIso(iso);
-}
-
 /**
  * 浏览器语言里推断地区代码（如 zh-CN → CN），作为时区映射的兜底。
  * 例如蒙古语浏览器无法从时区确认国家时，用语言地区兜底。

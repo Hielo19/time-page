@@ -323,6 +323,8 @@ let globe: WorldGlobe | null = null;
 let globeOpen = false;
 let globeLoading = false;
 let busy = false;
+/** 地球内点选国家后的切页定时器，防止连续点击叠加 */
+let pickTimer = 0;
 
 async function ensureGlobe(): Promise<WorldGlobe> {
   if (globe) return globe;
@@ -343,7 +345,9 @@ async function ensureGlobe(): Promise<WorldGlobe> {
       const from = currentCity ?? null;
       if (globe && from && from.iso2 !== city.iso2) {
         globe.flyTo(city, from);
-        window.setTimeout(() => {
+        window.clearTimeout(pickTimer);
+        pickTimer = window.setTimeout(() => {
+          pickTimer = 0;
           setCurrentCity(city);
           closeGlobe();
         }, 1700);
@@ -382,6 +386,8 @@ async function openGlobe(options?: { from?: City | null; target?: City }): Promi
 function closeGlobe(): void {
   if (!globeOpen) return;
   globeOpen = false;
+  window.clearTimeout(pickTimer);
+  pickTimer = 0;
   document.body.classList.remove('is-globe-open');
   dom.globeModal.classList.remove('is-open', 'is-zooming');
   globe?.close();

@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "globe.gl": "^2.46.2",
     "three": "^0.187.0"
   },
   "devDependencies": {

@@ -226,7 +226,7 @@ class GlobeView {
 
   private countryLines: THREE.LineSegments | null = null;
   private arcLine: THREE.Line | null = null;
-  private arcProgress = 0;
+  private arcStartTime = 0;
   private arcTotal = 0;
   private fly: FlyState | null = null;
   private autoRotate: boolean;
@@ -315,7 +315,7 @@ class GlobeView {
   }
 
   setMarkers(specs: MarkerSpec[]): void {
-    this.markers.clear();
+    this.disposeMarkers();
     for (const spec of specs) {
       const mesh = new THREE.Mesh(
         new THREE.SphereGeometry(spec.radius ?? 2.6, 16, 12),
@@ -327,6 +327,22 @@ class GlobeView {
   }
 
   clearMarkers(): void {
+    this.disposeMarkers();
+  }
+
+  /** 释放标记点的几何与材质，避免频繁切换城市时累积 GPU 对象。 */
+  private disposeMarkers(): void {
+    for (const child of this.markers.children) {
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        const material = child.material;
+        if (Array.isArray(material)) {
+          for (const item of material) item.dispose();
+        } else {
+          material.dispose();
+        }
+      }
+    }
     this.markers.clear();
   }
 
@@ -352,7 +368,7 @@ class GlobeView {
     );
     this.group.add(this.arcLine);
     this.arcTotal = points.length;
-    this.arcProgress = 0;
+    this.arcStartTime = performance.now();
   }
 
   clearArc(): void {
@@ -362,7 +378,7 @@ class GlobeView {
       (this.arcLine.material as THREE.Material).dispose();
       this.arcLine = null;
     }
-    this.arcProgress = 0;
+    this.arcStartTime = 0;
     this.arcTotal = 0;
   }
 
@@ -453,8 +469,9 @@ class GlobeView {
     }
 
     if (this.arcLine) {
-      this.arcProgress = Math.min(1, this.arcProgress + dt / 1.2);
-      const drawn = Math.max(2, Math.floor(this.arcTotal * easeInOutCubic(this.arcProgress)));
+      // 同样用绝对时间戳，低帧率时弧线也不会画得太慢
+      const progress = Math.min(1, (now - this.arcStartTime) / 1200);
+      const drawn = Math.max(2, Math.floor(this.arcTotal * easeInOutCubic(progress)));
       this.arcLine.geometry.setDrawRange(0, drawn);
     }
 
@@ -563,7 +580,12 @@ export function loadCountries(): Promise<CountryFeature[]> {
         if (city) feature.properties.iso2 = city.iso2;
         return feature;
       }),
-    );
+    )
+    .catch((error: unknown) => {
+      // 失败后清空缓存，允许下次打开地球时重试
+      countriesPromise = null;
+      throw error;
+    });
   return countriesPromise;
 }
 
@@ -604,7 +626,13 @@ export class WorldGlobe {
       this.view.setCountryLines(buildCountryLines(features, COUNTRY_LINE_RADIUS));
       this.loaded = true;
     });
-    return this.loadPromise;
+    try {
+      await this.loadPromise;
+    } catch (error) {
+      // 失败后清空，下一次 open 时重新加载
+      this.loadPromise = null;
+      throw error;
+    }
   }
 
   async open(options: { from?: City | null; target?: City } = {}): Promise<void> {

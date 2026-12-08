@@ -96,13 +96,6 @@ button {
   gap: 18px;
 }
 
-.hint {
-  margin: 0;
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  color: var(--faint);
-}
-
 .ghost-btn {
   padding: 6px 12px;
   border: 1px solid var(--fg);
@@ -557,7 +550,7 @@ button {
   display: none;
 }
 
-/* globe.gl 悬浮标签 */
+/* 地球悬浮标签 */
 .scene-tooltip {
   color: var(--fg) !important;
   font-family: var(--font) !important;
@@ -742,10 +735,6 @@ button {
 @media (max-width: 720px) {
   .page {
     padding: 18px 16px 132px;
-  }
-
-  .hint {
-    display: none;
   }
 
   .hero__clock {

@@ -5,8 +5,6 @@ export interface ClockSnapshot {
   hhmm: string;
   /** SS */
   seconds: string;
-  /** HH:MM:SS */
-  full: string;
   /** 2026年12月2日 */
   date: string;
   /** 2026-12-02（用于跨日比较） */
@@ -85,7 +83,6 @@ export function snapshot(tz: string, at: Date = new Date()): ClockSnapshot {
   return {
     hhmm: `${hour}:${minute}`,
     seconds: second,
-    full: `${hour}:${minute}:${second}`,
     date: `${year}年${month}月${dayOfMonth}日`,
     day: `${year}-${month.padStart(2, '0')}-${dayOfMonth.padStart(2, '0')}`,
     weekday: parts.weekday ?? '',
