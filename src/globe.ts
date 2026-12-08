@@ -735,6 +735,8 @@ export class WorldGlobe {
   private handlePick(lat: number, lng: number): void {
     if (!this.loaded) return;
     for (const entry of this.prepared) {
+      // 南极洲没有常驻时区，点击时不当作未收录国家处理
+      if (String(entry.feature.id) === '010' || entry.feature.properties.name === 'Antarctica') continue;
       for (const polygon of entry.polygons) {
         if (pointInPolygon(lng, lat, polygon)) {
           const city = cityByNum(entry.feature.id);
@@ -773,10 +775,10 @@ export class WorldGlobe {
     this.el.card.hidden = false;
     this.el.cardCountry.textContent = name;
     this.el.cardCapital.textContent = '——';
-    this.el.cardTime.textContent = '暂未收录';
-    this.el.cardMeta.textContent = '该国家不在内置列表中';
+    this.el.cardTime.textContent = '暂无数据';
+    this.el.cardMeta.textContent = '该地区没有内置的时区数据';
     this.el.cardNote.hidden = false;
-    this.el.cardNote.textContent = '可在 src/data/cities.ts 中补充这个国家的首都与时区';
+    this.el.cardNote.textContent = '可在 src/data/cities.ts 中补充';
   }
 }
 
