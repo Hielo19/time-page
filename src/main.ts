@@ -623,7 +623,8 @@ dom.globeClose.addEventListener('click', (event) => {
 
 dom.backLocal.addEventListener('click', (event) => {
   event.stopPropagation();
-  if (localCity) setCurrentCity(localCity);
+  // 和点城市方格一样，走地球弧线动画回到本地
+  if (localCity) void pickFromHome(localCity);
 });
 
 dom.shuffleCities.addEventListener('click', (event) => {
