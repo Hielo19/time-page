@@ -895,6 +895,14 @@ button {
   color: var(--fg);
 }
 
+.help-panel__version {
+  margin: 12px 0 0;
+  font-family: var(--num);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--faint);
+}
+
 /* ── 更新提示 ─────────────────────────────────────────── */
 
 .update-toast {

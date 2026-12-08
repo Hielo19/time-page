@@ -26,6 +26,7 @@ const dom = {
   themeToggle: byId('theme-toggle'),
   helpToggle: byId('help-toggle'),
   helpPanel: byId('help-panel'),
+  appVersion: byId('app-version'),
   updateToast: byId('update-toast'),
   updateReload: byId('update-reload'),
   globeTrigger: byId('globe-trigger'),
@@ -731,6 +732,7 @@ function initMiniGlobe(): void {
     });
 }
 
+dom.appVersion.textContent = `v${__APP_VERSION__}`;
 syncUrl(currentCity);
 applyTheme(currentTheme, false, false);
 renderCityTiles(pickRandomCities(currentCity));

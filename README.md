@@ -4,6 +4,8 @@
 
 **在线体验：[https://hielo19.github.io/time-page/](https://hielo19.github.io/time-page/)** —— 可以直接安装到桌面，断网也能用。
 
+**当前版本：v1.0.0**
+
 ## 功能
 
 ### 已实现
