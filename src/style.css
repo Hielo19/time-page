@@ -17,15 +17,15 @@
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #1d2024;
-  --paper: #191b1f;
+  --bg: #16181c;
+  --paper: #131518;
   --fg: #ececec;
-  --muted: #a3a3a3;
-  --faint: #787878;
-  --line: #32363c;
-  --hover: #262a30;
-  --grid: rgba(255, 255, 255, 0.05);
-  --scrim: rgba(20, 22, 26, 0.72);
+  --muted: #9a9a9a;
+  --faint: #737373;
+  --line: #2b2e33;
+  --hover: #1e2125;
+  --grid: rgba(255, 255, 255, 0.045);
+  --scrim: rgba(17, 19, 22, 0.72);
   --edge: #ffffff;
   --warn: #e0a040;
 }
