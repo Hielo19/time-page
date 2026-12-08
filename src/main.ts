@@ -430,6 +430,7 @@ async function openGlobe(options?: { from?: City | null; target?: City }): Promi
   if (globeOpen || globeLoading) return;
   globeLoading = true;
   globeOpen = true;
+  miniGlobeHandle?.pause();
   document.body.classList.add('is-globe-open');
   dom.globeModal.classList.remove('is-zooming');
   dom.globeModal.hidden = false;
@@ -452,6 +453,7 @@ async function openGlobe(options?: { from?: City | null; target?: City }): Promi
 function closeGlobe(): void {
   if (!globeOpen) return;
   globeOpen = false;
+  miniGlobeHandle?.resume();
   window.clearTimeout(pickTimer);
   pickTimer = 0;
   document.body.classList.remove('is-globe-open');

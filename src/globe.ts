@@ -105,7 +105,7 @@ function polygonsOf(feature: CountryFeature): number[][][][] {
 const EARTH_TEXTURE_WIDTH = 2048;
 const EARTH_TEXTURE_HEIGHT = 1024;
 
-/** 绘制等距圆柱投影的球体贴图：海洋底色 + 大陆 + 国界。 */
+/** 绘制等距圆柱投影的球体贴图：只画海洋底色与大陆填充，国界交给 3D 线，保持锐利。 */
 function buildEarthTexture(features: CountryFeature[]): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = EARTH_TEXTURE_WIDTH;
@@ -116,21 +116,28 @@ function buildEarthTexture(features: CountryFeature[]): THREE.CanvasTexture {
   if (ctx) {
     ctx.fillStyle = colors.ocean;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.lineJoin = 'round';
 
     for (let index = 0; index < features.length; index += 1) {
       const feature = features[index];
       if (!feature) continue;
       ctx.fillStyle = index % 2 === 0 ? colors.land : colors.landAlt;
-      ctx.strokeStyle = colors.countryLine;
-      ctx.lineWidth = 1.1;
 
       for (const polygon of polygonsOf(feature)) {
         for (const ring of polygon) {
           const points = ring as number[][];
           if (points.length < 3) continue;
-          // 跨 180° 经线的国家：平移绘制三份，避免在贴图边缘断开
-          for (const shift of [-canvas.width, 0, canvas.width]) {
+
+          let minLng = Infinity;
+          let maxLng = -Infinity;
+          for (let i = 0; i < points.length; i += 1) {
+            const lng = (points[i] as [number, number])[0];
+            if (lng < minLng) minLng = lng;
+            if (lng > maxLng) maxLng = lng;
+          }
+
+          // 只有跨 180° 经线的国家才平移绘制三份，其余只画一次
+          const shifts = maxLng - minLng > 180 ? [-canvas.width, 0, canvas.width] : [0];
+          for (const shift of shifts) {
             ctx.save();
             ctx.translate(shift, 0);
             ctx.beginPath();
@@ -148,7 +155,6 @@ function buildEarthTexture(features: CountryFeature[]): THREE.CanvasTexture {
             }
             ctx.closePath();
             ctx.fill();
-            ctx.stroke();
             ctx.restore();
           }
         }
@@ -159,7 +165,7 @@ function buildEarthTexture(features: CountryFeature[]): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   return texture;
 }
 
@@ -382,7 +388,7 @@ class GlobeView {
 
     const colors = palette();
     this.sphere = new THREE.Mesh(
-      new THREE.SphereGeometry(R, 64, 48),
+      new THREE.SphereGeometry(R, 96, 64),
       new THREE.MeshBasicMaterial({ color: colors.sphere }),
     );
     this.group.add(this.sphere);
@@ -951,6 +957,8 @@ export class WorldGlobe {
 
 export interface MiniGlobeHandle {
   applyTheme(): void;
+  pause(): void;
+  resume(): void;
 }
 
 export function createMiniGlobe(container: HTMLElement): MiniGlobeHandle {
@@ -970,5 +978,9 @@ export function createMiniGlobe(container: HTMLElement): MiniGlobeHandle {
       console.error('mini globe 数据加载失败', error);
     });
 
-  return { applyTheme: () => view.applyTheme() };
+  return {
+    applyTheme: () => view.applyTheme(),
+    pause: () => view.stop(),
+    resume: () => view.start(),
+  };
 }
