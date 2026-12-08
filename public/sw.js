@@ -1,4 +1,4 @@
-/* 时间页 Service Worker：预缓存全部构建产物，离线可用。
+/* 时序 CHRONO Service Worker：预缓存全部构建产物，离线可用。
  * 兼容部署在子路径（如 GitHub Pages 项目页 /time-page/）的情形：
  * 所有缓存 key 都基于 sw.js 所在目录解析。 */
 const CACHE = 'time-page-v3';

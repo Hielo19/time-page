@@ -1,7 +1,7 @@
 {
-  "name": "时间页 · 世界时钟",
-  "short_name": "时间页",
-  "description": "亮色方格风格的世界时钟，带可交互的线框地球。",
+  "name": "时序 · CHRONO",
+  "short_name": "时序",
+  "description": "亮色方格风格的时间与天空应用：世界时钟、线框地球，以及未来的昼夜与星图。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
