@@ -4,7 +4,7 @@
 
 **在线体验：[https://hielo19.github.io/time-page/](https://hielo19.github.io/time-page/)** —— 可以直接安装到桌面，断网也能用。
 
-**当前版本：v0.1.0**
+**当前版本：v0.1.1**
 
 ## 功能
 
@@ -112,3 +112,14 @@ PWA 图标用 Pillow 生成：`python scripts/generate-icons.py`。
 - `allowBuilds.esbuild: false`：pnpm 11 起构建脚本需要在 `allowBuilds` 中显式声明；esbuild 的 postinstall 只是校验二进制，运行时由 `@esbuild/win32-x64`（或对应平台包）提供，因此跳过。
 - `nodeLinker: hoisted`：Windows 上 pnpm 的 junction 在部分环境无法被 Node 正确解析，改用提升式布局。
 - `minimumReleaseAge: 0`：关闭新发布包的使用时长门槛。
+
+## 更新日志
+
+### v0.1.1
+
+- 更名为「时序 / CHRONO」
+- 昼 / 夜切换改为斜线擦除动画（弹簧式回弹），并重命名亮色 / 暗色
+- 新增多时区国家城市列表：美国、俄罗斯、澳大利亚、加拿大、巴西、墨西哥、印度尼西亚、西班牙、葡萄牙、智利、新西兰
+- 新增左下角操作提示面板
+- 方格悬停提示改为页面同风格的自定义样式
+- 暗色主题亮度调整
