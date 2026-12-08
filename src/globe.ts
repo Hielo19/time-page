@@ -62,7 +62,7 @@ interface GlobePalette {
 function palette(): GlobePalette {
   const dark = document.documentElement.dataset.theme === 'dark';
   return dark
-    ? { sphere: 0x17191c, graticule: 0x2c2f34, country: 0xe6e6e6, arc: 0xf0f0f0, local: 0x8a8a8a, target: 0xffffff }
+    ? { sphere: 0x2b3037, graticule: 0x3d424a, country: 0xe6e6e6, arc: 0xf0f0f0, local: 0x9a9a9a, target: 0xffffff }
     : { sphere: 0xededed, graticule: 0xc9c9c9, country: 0x1f1f1f, arc: 0x0b0b0b, local: 0x9a9a9a, target: 0x0b0b0b };
 }
 

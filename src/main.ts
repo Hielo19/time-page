@@ -683,7 +683,7 @@ function applyTheme(theme: Theme, persist: boolean, animate = true): void {
     dom.themeToggle.textContent = theme === 'dark' ? '亮色' : '暗色';
     dom.themeToggle.setAttribute('aria-label', theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题');
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (meta) meta.content = theme === 'dark' ? '#0d0e10' : '#ffffff';
+    if (meta) meta.content = theme === 'dark' ? '#1d2024' : '#ffffff';
     globe?.applyTheme();
     miniGlobeHandle?.applyTheme();
   };
