@@ -90,10 +90,8 @@ function latLngFromPoint(point: THREE.Vector3): { lat: number; lng: number } {
 }
 
 function shortestDeltaLng(from: number, to: number): number {
-  let delta = to - from;
-  if (delta > 180) delta -= 360;
-  if (delta < -180) delta += 360;
-  return delta;
+  // 用取模保证任意经度差（包括自转累积多圈后的值）都走最短路径
+  return ((((to - from) % 360) + 540) % 360) - 180;
 }
 
 function easeInOutCubic(t: number): number {
@@ -410,15 +408,20 @@ class GlobeView {
     this.arcTotal = 0;
   }
 
-  /** 相机移动到某个经纬度上方；duration 为 0 时瞬移。 */
+  /**
+   * 相机移动到某个「局部经纬度」上方；duration 为 0 时瞬移。
+   * 地球自转会让 group.rotation.y 不为 0，而相机位置是相对世界坐标的，
+   * 所以要把局部经度换算成世界经度，否则镜头会偏移。
+   */
   lookAtLatLng(lat: number, lng: number, altitude: number, duration: number): void {
+    const worldLng = lng + THREE.MathUtils.radToDeg(this.group.rotation.y);
     const radius = R * (1 + altitude);
     this.targetLat = lat;
-    this.targetLng = lng;
+    this.targetLng = worldLng;
     this.targetRadius = radius;
     if (duration <= 0) {
       this.cameraLat = lat;
-      this.cameraLng = lng;
+      this.cameraLng = worldLng;
       this.cameraRadius = radius;
       this.applyCamera();
       return;
@@ -429,15 +432,33 @@ class GlobeView {
       fromLng: this.cameraLng,
       fromR: this.cameraRadius,
       toLat: lat,
-      toLng: lng,
+      toLng: worldLng,
       toR: radius,
       duration,
     };
   }
 
-  /** 保持当前方向，拉近到给定 altitude。 */
+  /** 保持当前方向，拉近到给定 altitude（cameraLat/Lng 已是世界坐标，不需要再换算）。 */
   zoomTo(altitude: number, duration: number): void {
-    this.lookAtLatLng(this.cameraLat, this.cameraLng, altitude, duration);
+    const radius = R * (1 + altitude);
+    this.targetLat = this.cameraLat;
+    this.targetLng = this.cameraLng;
+    this.targetRadius = radius;
+    if (duration <= 0) {
+      this.cameraRadius = radius;
+      this.applyCamera();
+      return;
+    }
+    this.fly = {
+      startTime: performance.now(),
+      fromLat: this.cameraLat,
+      fromLng: this.cameraLng,
+      fromR: this.cameraRadius,
+      toLat: this.cameraLat,
+      toLng: this.cameraLng,
+      toR: radius,
+      duration,
+    };
   }
 
   start(): void {
