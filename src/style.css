@@ -582,6 +582,53 @@ button {
   display: none;
 }
 
+/* 多时区国家的城市列表 */
+.globe-card__list {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 216px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.globe-card__list[hidden] {
+  display: none;
+}
+
+.globe-card__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.globe-card__item:hover,
+.globe-card__item:focus-visible {
+  background: var(--hover);
+  color: var(--fg);
+  outline: none;
+}
+
+.globe-card__item:last-child {
+  border-bottom: 0;
+}
+
+.globe-card__item-time {
+  font-family: var(--num);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
 /* ── 全屏时间 ─────────────────────────────────────────── */
 
 .focus {

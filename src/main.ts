@@ -1,7 +1,7 @@
 import './style.css';
 import { offsetMinutes, snapshot, solarTimes, startClock } from './clock';
 import type { ClockSnapshot } from './clock';
-import { CAPITALS, TZ_TO_ISO, cityByIso, guessRegionFromLanguage } from './data/cities';
+import { CAPITALS, CITIES, TZ_TO_ISO, cityByIso, cityKey, guessRegionFromLanguage } from './data/cities';
 import type { City } from './data/cities';
 import type { MiniGlobeHandle, WorldGlobe } from './globe';
 
@@ -38,6 +38,7 @@ const dom = {
   globeCardTime: byId('globe-card-time'),
   globeCardMeta: byId('globe-card-meta'),
   globeCardNote: byId('globe-card-note'),
+  globeCardList: byId('globe-card-list'),
   focus: byId('focus'),
   focusTime: byId('focus-time'),
   focusSeconds: byId('focus-seconds'),
@@ -58,6 +59,8 @@ function readCityFromUrl(): City | undefined {
   const raw = new URLSearchParams(window.location.search).get('city');
   if (!raw) return undefined;
   const key = raw.trim().toLowerCase();
+  const byKey = CITIES.find((city) => cityKey(city).toLowerCase() === key);
+  if (byKey) return byKey;
   return CAPITALS.find((city) => city.iso2.toLowerCase() === key);
 }
 
@@ -84,6 +87,9 @@ function snapFor(tz: string): ClockSnapshot {
 /* ── 城市方格 + 倾斜悬停 ─────────────────────────────── */
 
 const MAX_TILT = 10;
+
+/** 方格 DOM 与城市数据的对应关系（同国不同城市也靠它区分）。 */
+const tileCity = new Map<HTMLElement, City>();
 
 interface EdgeSet {
   top: HTMLElement;
@@ -156,7 +162,7 @@ function pickRandomCities(keep?: City): City[] {
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   const picked = pool.slice(0, TILE_COUNT);
-  if (keep && !picked.some((city) => city.iso2 === keep.iso2)) {
+  if (keep && !picked.some((city) => cityKey(city) === cityKey(keep))) {
     picked[TILE_COUNT - 1] = keep;
   }
   return picked;
@@ -164,12 +170,13 @@ function pickRandomCities(keep?: City): City[] {
 
 function renderCityTiles(cities: City[]): void {
   dom.citiesGrid.replaceChildren();
+  tileCity.clear();
   const fragment = document.createDocumentFragment();
   for (const city of cities) {
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'city-tile';
-    tile.dataset.iso = city.iso2;
+    tile.dataset.key = cityKey(city);
     tile.dataset.interactive = '';
     tile.innerHTML = [
       `<span class="city-tile__name">${city.capital}</span>`,
@@ -186,6 +193,7 @@ function renderCityTiles(cities: City[]): void {
       event.stopPropagation();
       void pickFromHome(city);
     });
+    tileCity.set(tile, city);
     fragment.appendChild(tile);
   }
   dom.citiesGrid.appendChild(fragment);
@@ -195,7 +203,7 @@ function renderCityTiles(cities: City[]): void {
 
 function highlightCurrentTile(): void {
   document.querySelectorAll<HTMLElement>('.city-tile').forEach((tile) => {
-    tile.classList.toggle('is-current', Boolean(currentCity && tile.dataset.iso === currentCity.iso2));
+    tile.classList.toggle('is-current', Boolean(currentCity && tile.dataset.key === cityKey(currentCity)));
   });
 }
 
@@ -227,8 +235,7 @@ function updateTiles(): void {
   const current = snapFor(activeTz());
   const currentOffset = offsetMinutes(activeTz());
   document.querySelectorAll<HTMLElement>('.city-tile').forEach((tile) => {
-    const iso = tile.dataset.iso;
-    const city = iso ? cityByIso(iso) : undefined;
+    const city = tileCity.get(tile);
     if (!city) return;
     const snap = snapFor(city.tz);
 
@@ -292,7 +299,7 @@ function syncUrl(city: City | undefined): void {
   if (!city || (localCity && city.iso2 === localCity.iso2)) {
     url.searchParams.delete('city');
   } else {
-    url.searchParams.set('city', city.iso2.toLowerCase());
+    url.searchParams.set('city', cityKey(city).toLowerCase());
   }
   window.history.replaceState(null, '', url);
 }
@@ -301,7 +308,9 @@ function setCurrentCity(city: City | undefined): void {
   currentCity = city;
   syncUrl(city);
   dom.backLocal.hidden = !(localCity && currentCity && currentCity.iso2 !== localCity.iso2);
-  const hasTile = city ? dom.citiesGrid.querySelector(`.city-tile[data-iso="${city.iso2}"]`) : null;
+  const hasTile = city
+    ? dom.citiesGrid.querySelector(`.city-tile[data-key="${cityKey(city)}"]`)
+    : null;
   if (city && !hasTile) {
     renderCityTiles(pickRandomCities(city));
   } else {
@@ -360,6 +369,7 @@ async function ensureGlobe(): Promise<WorldGlobe> {
       cardTime: dom.globeCardTime,
       cardMeta: dom.globeCardMeta,
       cardNote: dom.globeCardNote,
+      list: dom.globeCardList,
       hint: dom.globeHint,
     },
     (city) => {
@@ -422,7 +432,7 @@ function closeGlobe(): void {
 
 async function pickFromHome(city: City): Promise<void> {
   if (busy) return;
-  if (currentCity && currentCity.iso2 === city.iso2) return;
+  if (currentCity && currentCity.lat === city.lat && currentCity.lng === city.lng) return;
   busy = true;
   try {
     await openGlobe({ from: currentCity ?? null, target: city });
@@ -460,10 +470,10 @@ function highlightSearchActive(): void {
 function renderSearchResults(query: string): void {
   const q = query.trim().toLowerCase();
   searchMatches = q
-    ? CAPITALS.filter(
+    ? CITIES.filter(
         (city) => city.country.includes(q) || city.capital.includes(q) || city.iso2.toLowerCase().includes(q),
       )
-    : CAPITALS;
+    : CITIES;
   searchActive = 0;
   dom.searchResults.replaceChildren();
 

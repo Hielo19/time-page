@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { snapshot } from './clock';
-import { cityByNum } from './data/cities';
+import { citiesByIso, cityByNum } from './data/cities';
 import type { City } from './data/cities';
 
 interface CountryFeature {
@@ -34,6 +34,7 @@ export interface GlobeElements {
   cardTime: HTMLElement;
   cardMeta: HTMLElement;
   cardNote: HTMLElement;
+  list: HTMLElement;
   hint: HTMLElement;
 }
 
@@ -727,9 +728,19 @@ export class WorldGlobe {
   }
 
   refreshTime(): void {
-    if (!this.lastShown || this.el.card.hidden) return;
-    const snap = snapshot(this.lastShown.tz);
-    this.el.cardTime.textContent = `当地时间 ${snap.hhmm}`;
+    if (this.el.card.hidden) return;
+    if (this.lastShown) {
+      const snap = snapshot(this.lastShown.tz);
+      this.el.cardTime.textContent = `当地时间 ${snap.hhmm}`;
+    }
+    // 多城市列表里的时间也每秒刷新
+    if (!this.el.list.hidden) {
+      for (const item of this.el.list.querySelectorAll<HTMLElement>('[data-tz]')) {
+        const tz = item.dataset.tz;
+        const timeEl = item.querySelector<HTMLElement>('.globe-card__item-time');
+        if (tz && timeEl) timeEl.textContent = snapshot(tz).hhmm;
+      }
+    }
   }
 
   private handlePick(lat: number, lng: number): void {
@@ -739,6 +750,11 @@ export class WorldGlobe {
       if (String(entry.feature.id) === '010' || entry.feature.properties.name === 'Antarctica') continue;
       for (const polygon of entry.polygons) {
         if (pointInPolygon(lng, lat, polygon)) {
+          const cities = citiesByIso(entry.feature.properties.iso2);
+          if (cities.length > 1) {
+            this.showCityList(cities);
+            return;
+          }
           const city = cityByNum(entry.feature.id);
           if (!city) {
             this.showUnknown(countryNameOf(entry.feature));
@@ -754,6 +770,7 @@ export class WorldGlobe {
   private resetView(from: City | null): void {
     this.lastShown = null;
     this.el.card.hidden = true;
+    this.el.list.hidden = true;
     this.view.clearArc();
     if (from) this.view.setMarkers([{ lat: from.lat, lng: from.lng, kind: 'local' }]);
     else this.view.clearMarkers();
@@ -764,6 +781,9 @@ export class WorldGlobe {
     this.lastShown = city;
     const snap = snapshot(city.tz);
     this.el.card.hidden = false;
+    this.el.list.hidden = true;
+    this.el.cardTime.hidden = false;
+    this.el.cardMeta.hidden = false;
     this.el.cardCountry.textContent = city.country;
     this.el.cardCapital.textContent = `首都 · ${city.capital}`;
     this.el.cardTime.textContent = `当地时间 ${snap.hhmm}`;
@@ -771,8 +791,40 @@ export class WorldGlobe {
     this.el.cardNote.hidden = true;
   }
 
+  /** 多时区国家：卡片里列出全部城市，点行即切换。 */
+  private showCityList(cities: City[]): void {
+    const first = cities[0];
+    if (!first) return;
+    this.lastShown = null;
+    this.el.card.hidden = false;
+    this.el.list.hidden = false;
+    this.el.cardTime.hidden = true;
+    this.el.cardMeta.hidden = true;
+    this.el.cardNote.hidden = true;
+    this.el.cardCountry.textContent = first.country;
+    this.el.cardCapital.textContent = `${cities.length} 个城市 · 点击选择`;
+
+    this.el.list.replaceChildren();
+    const fragment = document.createDocumentFragment();
+    for (const city of cities) {
+      const item = document.createElement('li');
+      item.className = 'globe-card__item';
+      item.dataset.tz = city.tz;
+      item.innerHTML = [
+        `<span class="globe-card__item-name">${city.capital}</span>`,
+        `<span class="globe-card__item-time">${snapshot(city.tz).hhmm}</span>`,
+      ].join('');
+      item.addEventListener('click', () => this.onPick(city));
+      fragment.appendChild(item);
+    }
+    this.el.list.appendChild(fragment);
+  }
+
   private showUnknown(name: string): void {
     this.el.card.hidden = false;
+    this.el.list.hidden = true;
+    this.el.cardTime.hidden = false;
+    this.el.cardMeta.hidden = false;
     this.el.cardCountry.textContent = name;
     this.el.cardCapital.textContent = '——';
     this.el.cardTime.textContent = '暂无数据';

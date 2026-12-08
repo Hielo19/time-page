@@ -7,16 +7,20 @@
  */
 
 export interface City {
+  /** 唯一 id（非首都城市必填，首都缺省用 iso2） */
+  id?: string;
   /** ISO 3166-1 alpha-2，例如 CN */
   iso2: string;
   /** ISO 3166-1 numeric，用于匹配 world-atlas 国家几何的 feature.id */
   num: string;
   /** 中文国家名 */
   country: string;
-  /** 中文首都名 */
+  /** 中文城市名（首都或普通城市） */
   capital: string;
   /** IANA 时区，例如 Asia/Shanghai */
   tz: string;
+  /** 是否为首都，缺省 true */
+  isCapital?: boolean;
   lat: number;
   lng: number;
 }
@@ -159,6 +163,22 @@ export const CAPITALS: City[] = [
   { iso2: 'PF', num: '258', country: '法属波利尼西亚', capital: '帕皮提', tz: 'Pacific/Tahiti', lat: -17.5516, lng: -149.5585 },
 ];
 
+/**
+ * 多时区国家的额外城市（非首都）。
+ * 第一版先覆盖美国的主要时区城市，后续可扩展俄罗斯、澳大利亚等。
+ */
+export const EXTRA_CITIES: City[] = [
+  { id: 'us-new-york', iso2: 'US', num: '840', country: '美国', capital: '纽约', tz: 'America/New_York', isCapital: false, lat: 40.7128, lng: -74.006 },
+  { id: 'us-chicago', iso2: 'US', num: '840', country: '美国', capital: '芝加哥', tz: 'America/Chicago', isCapital: false, lat: 41.8781, lng: -87.6298 },
+  { id: 'us-denver', iso2: 'US', num: '840', country: '美国', capital: '丹佛', tz: 'America/Denver', isCapital: false, lat: 39.7392, lng: -104.9903 },
+  { id: 'us-los-angeles', iso2: 'US', num: '840', country: '美国', capital: '洛杉矶', tz: 'America/Los_Angeles', isCapital: false, lat: 34.0522, lng: -118.2437 },
+  { id: 'us-phoenix', iso2: 'US', num: '840', country: '美国', capital: '凤凰城', tz: 'America/Phoenix', isCapital: false, lat: 33.4484, lng: -112.074 },
+  { id: 'us-anchorage', iso2: 'US', num: '840', country: '美国', capital: '安克雷奇', tz: 'America/Anchorage', isCapital: false, lat: 61.2181, lng: -149.9003 },
+  { id: 'us-honolulu', iso2: 'US', num: '840', country: '美国', capital: '火奴鲁鲁', tz: 'Pacific/Honolulu', isCapital: false, lat: 21.3069, lng: -157.8583 },
+];
+
+/** 全部城市：首都在前，额外城市在后（同一国家首都排第一）。 */
+export const CITIES: City[] = [...CAPITALS, ...EXTRA_CITIES];
 
 /** IANA 时区 → ISO2。用于把浏览器时区换算成「所在国家」。 */
 export const TZ_TO_ISO: Record<string, string> = {
@@ -307,6 +327,24 @@ export function cityByIso(iso2: string | null | undefined): City | undefined {
 export function cityByNum(num: string | number | null | undefined): City | undefined {
   if (num === null || num === undefined || num === '') return undefined;
   return byNum.get(String(num).padStart(3, '0'));
+}
+
+const byIsoAll = new Map<string, City[]>();
+for (const city of CITIES) {
+  const list = byIsoAll.get(city.iso2);
+  if (list) list.push(city);
+  else byIsoAll.set(city.iso2, [city]);
+}
+
+/** 按 ISO2 返回该国全部城市（首都排第一）。 */
+export function citiesByIso(iso2: string | null | undefined): City[] {
+  if (!iso2) return [];
+  return byIsoAll.get(iso2.toUpperCase()) ?? [];
+}
+
+/** 城市的唯一 key：非首都用 id，首都用 iso2。 */
+export function cityKey(city: City): string {
+  return city.id ?? city.iso2;
 }
 
 /**
