@@ -149,6 +149,30 @@ button {
   background: var(--hover);
 }
 
+/* 昼 · 夜 双字按钮：当前页高亮，另一页弱化 */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+}
+
+.theme-toggle__day,
+.theme-toggle__night,
+.theme-toggle__sep {
+  color: var(--faint);
+  transition: color 0.2s ease;
+}
+
+.theme-toggle__sep {
+  font-size: 0.9em;
+}
+
+.theme-toggle[data-state='day'] .theme-toggle__day,
+.theme-toggle[data-state='night'] .theme-toggle__night {
+  color: var(--fg);
+  font-weight: 700;
+}
+
 .ghost-btn[hidden] {
   display: none;
 }
