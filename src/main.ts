@@ -706,31 +706,81 @@ function resolveTheme(): Theme {
 
 let currentTheme: Theme = resolveTheme();
 
+type TransitionDocument = Document & {
+  startViewTransition?: (callback: () => void) => {
+    ready: Promise<void>;
+    finished: Promise<void>;
+  };
+};
+
 function applyTheme(theme: Theme, persist: boolean, animate = true): void {
   const commit = (): void => {
     currentTheme = theme;
     document.documentElement.dataset.theme = theme;
     if (persist) window.localStorage.setItem(THEME_KEY, theme);
-    dom.themeToggle.textContent = theme === 'dark' ? '亮色' : '暗色';
-    dom.themeToggle.setAttribute('aria-label', theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题');
+    dom.themeToggle.textContent = theme === 'dark' ? '昼' : '夜';
+    dom.themeToggle.setAttribute('aria-label', theme === 'dark' ? '切换到昼' : '切换到夜');
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (meta) meta.content = theme === 'dark' ? '#16181c' : '#ffffff';
     globe?.applyTheme();
     miniGlobeHandle?.applyTheme();
   };
 
-  const doc = document as Document & {
-    startViewTransition?: (callback: () => void) => { finished: Promise<void> };
-  };
-  if (animate && typeof doc.startViewTransition === 'function') {
+  const doc = document as TransitionDocument;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (animate && !reduceMotion && typeof doc.startViewTransition === 'function') {
     try {
-      doc.startViewTransition(commit);
+      const transition = doc.startViewTransition(commit);
+      transition.ready.then(() => runThemeWipe(theme === 'dark')).catch(() => undefined);
       return;
     } catch {
       /* 已有过渡进行中时退回直接切换 */
     }
   }
   commit();
+}
+
+/**
+ * 昼 / 夜切换的斜线擦除：
+ * - 昼 → 夜：夜色从左上角出现，斜线「/」，向右侧扫到 66%，弹簧回弹后铺满；
+ * - 夜 → 昼：日色从右下角出现，斜线「\」，向左侧扫，节奏相同。
+ */
+function runThemeWipe(toDark: boolean): void {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const angle = 30;
+  const skew = Math.tan((angle * Math.PI) / 180) * height;
+  const span = width + skew * 2;
+
+  const polygon = (progress: number): string => {
+    if (toDark) {
+      // 覆盖左侧区域：顶边 x + skew、底边 x，左上角先被覆盖
+      const x = -skew + progress * span;
+      return `polygon(0 0, ${(x + skew).toFixed(1)}px 0, ${x.toFixed(1)}px 100%, 0 100%)`;
+    }
+    // 覆盖右侧区域：顶边 x、底边 x - skew，右下角先被覆盖
+    const x = width + skew - progress * span;
+    return `polygon(100% 0, ${x.toFixed(1)}px 0, ${(x - skew).toFixed(1)}px 100%, 100% 100%)`;
+  };
+
+  document.documentElement.animate(
+    [
+      // 扫入
+      { clipPath: polygon(0), offset: 0, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+      { clipPath: polygon(0.66), offset: 0.44, easing: 'cubic-bezier(0.3, 0.5, 0.55, 1)' },
+      // 弹簧式回弹：回落 → 过冲 → 回稳
+      { clipPath: polygon(0.485), offset: 0.54, easing: 'ease-in-out' },
+      { clipPath: polygon(0.505), offset: 0.62, easing: 'ease-in-out' },
+      { clipPath: polygon(0.49), offset: 0.7, easing: 'cubic-bezier(0.45, 0.05, 0.55, 0.95)' },
+      // 铺满
+      { clipPath: polygon(1), offset: 1 },
+    ],
+    {
+      duration: 1500,
+      fill: 'forwards',
+      pseudoElement: '::view-transition-new(root)',
+    } as KeyframeAnimationOptions,
+  );
 }
 
 dom.themeToggle.addEventListener('click', (event) => {

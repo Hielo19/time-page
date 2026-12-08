@@ -30,11 +30,13 @@
   --warn: #e0a040;
 }
 
-/* 亮暗切换：View Transitions 交叉淡入 */
-::view-transition-old(root),
+/* 昼 / 夜切换：斜线擦除由 JS 的 clip-path 动画驱动，这里禁用默认淡入淡出 */
+::view-transition-old(root) {
+  animation: none;
+}
+
 ::view-transition-new(root) {
-  animation-duration: 320ms;
-  animation-timing-function: ease;
+  animation: none;
 }
 
 * {
