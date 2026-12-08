@@ -24,6 +24,8 @@ const dom = {
   searchResults: byId('search-results'),
   backLocal: byId('back-local'),
   themeToggle: byId('theme-toggle'),
+  helpToggle: byId('help-toggle'),
+  helpPanel: byId('help-panel'),
   updateToast: byId('update-toast'),
   updateReload: byId('update-reload'),
   globeTrigger: byId('globe-trigger'),
@@ -511,14 +513,47 @@ function openSearch(): void {
   dom.search.hidden = false;
   dom.searchInput.value = '';
   renderSearchResults('');
+  // 强制一次布局，让透明度 / 位移过渡生效
+  void dom.search.offsetHeight;
+  dom.search.classList.add('is-open');
   requestAnimationFrame(() => dom.searchInput.focus());
 }
 
 function closeSearch(): void {
+  if (!searchOpen) return;
   searchOpen = false;
-  dom.search.hidden = true;
+  dom.search.classList.remove('is-open');
   dom.searchInput.blur();
+  window.setTimeout(() => {
+    if (!searchOpen) dom.search.hidden = true;
+  }, 240);
 }
+
+/* ── 操作提示 ─────────────────────────────────────────── */
+
+let helpOpen = false;
+
+function toggleHelp(open?: boolean): void {
+  const next = open ?? !helpOpen;
+  if (next === helpOpen) return;
+  helpOpen = next;
+  dom.helpToggle.setAttribute('aria-expanded', String(helpOpen));
+  if (helpOpen) {
+    dom.helpPanel.hidden = false;
+    void dom.helpPanel.offsetHeight;
+    dom.helpPanel.classList.add('is-open');
+  } else {
+    dom.helpPanel.classList.remove('is-open');
+    window.setTimeout(() => {
+      if (!helpOpen) dom.helpPanel.hidden = true;
+    }, 220);
+  }
+}
+
+dom.helpToggle.addEventListener('click', (event) => {
+  event.stopPropagation();
+  toggleHelp();
+});
 
 /* ── 事件绑定 ─────────────────────────────────────────── */
 
@@ -537,6 +572,10 @@ window.addEventListener('click', (event) => {
   const dragged = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 6;
   if (dragged) return;
 
+  if (helpOpen) {
+    toggleHelp(false);
+    return;
+  }
   if (focusOpen) {
     exitFocus();
     return;
@@ -547,6 +586,10 @@ window.addEventListener('click', (event) => {
 
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (helpOpen) {
+      toggleHelp(false);
+      return;
+    }
     if (searchOpen) {
       closeSearch();
       return;
@@ -630,16 +673,31 @@ function resolveTheme(): Theme {
 
 let currentTheme: Theme = resolveTheme();
 
-function applyTheme(theme: Theme, persist: boolean): void {
-  currentTheme = theme;
-  document.documentElement.dataset.theme = theme;
-  if (persist) window.localStorage.setItem(THEME_KEY, theme);
-  dom.themeToggle.textContent = theme === 'dark' ? '亮色' : '暗色';
-  dom.themeToggle.setAttribute('aria-label', theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题');
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = theme === 'dark' ? '#0d0e10' : '#ffffff';
-  globe?.applyTheme();
-  miniGlobeHandle?.applyTheme();
+function applyTheme(theme: Theme, persist: boolean, animate = true): void {
+  const commit = (): void => {
+    currentTheme = theme;
+    document.documentElement.dataset.theme = theme;
+    if (persist) window.localStorage.setItem(THEME_KEY, theme);
+    dom.themeToggle.textContent = theme === 'dark' ? '亮色' : '暗色';
+    dom.themeToggle.setAttribute('aria-label', theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题');
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (meta) meta.content = theme === 'dark' ? '#0d0e10' : '#ffffff';
+    globe?.applyTheme();
+    miniGlobeHandle?.applyTheme();
+  };
+
+  const doc = document as Document & {
+    startViewTransition?: (callback: () => void) => { finished: Promise<void> };
+  };
+  if (animate && typeof doc.startViewTransition === 'function') {
+    try {
+      doc.startViewTransition(commit);
+      return;
+    } catch {
+      /* 已有过渡进行中时退回直接切换 */
+    }
+  }
+  commit();
 }
 
 dom.themeToggle.addEventListener('click', (event) => {
@@ -673,7 +731,7 @@ function initMiniGlobe(): void {
 }
 
 syncUrl(currentCity);
-applyTheme(currentTheme, false);
+applyTheme(currentTheme, false, false);
 renderCityTiles(pickRandomCities(currentCity));
 bindTilt(dom.globeTrigger);
 dom.backLocal.hidden = !(localCity && currentCity && currentCity.iso2 !== localCity.iso2);

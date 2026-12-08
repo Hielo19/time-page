@@ -79,6 +79,19 @@
       <span class="tilt-edge tilt-edge--right"></span>
     </button>
 
+    <button id="help-toggle" class="help-toggle" type="button" aria-label="操作提示" aria-expanded="false" data-interactive>?</button>
+    <div id="help-panel" class="help-panel" hidden data-interactive>
+      <p class="help-panel__title">操作提示</p>
+      <ul class="help-panel__list">
+        <li><kbd>/</kbd><span>搜索国家或城市</span></li>
+        <li><kbd>Esc</kbd><span>关闭当前弹层</span></li>
+        <li><kbd>点击空白</kbd><span>进入全屏时钟</span></li>
+        <li><kbd>点击方格</kbd><span>切换城市</span></li>
+        <li><kbd>右下角地球</kbd><span>浏览世界</span></li>
+        <li><kbd>页头按钮</kbd><span>切换亮色 / 暗色</span></li>
+      </ul>
+    </div>
+
     <div id="globe-modal" class="globe-modal" hidden>
       <div class="globe-modal__backdrop" id="globe-backdrop"></div>
       <div class="globe-modal__stage" id="globe-stage"></div>
