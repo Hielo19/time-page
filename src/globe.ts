@@ -56,14 +56,111 @@ interface GlobePalette {
   arc: number;
   local: number;
   target: number;
+  /** 球体贴图：海洋 / 大陆 / 大陆微差 / 国界线 */
+  ocean: string;
+  land: string;
+  landAlt: string;
+  countryLine: string;
 }
 
 /** 按当前页面主题（html[data-theme]）取地球配色。 */
 function palette(): GlobePalette {
   const dark = document.documentElement.dataset.theme === 'dark';
   return dark
-    ? { sphere: 0x23272d, graticule: 0x343940, country: 0xe6e6e6, arc: 0xf0f0f0, local: 0x9a9a9a, target: 0xffffff }
-    : { sphere: 0xededed, graticule: 0xc9c9c9, country: 0x1f1f1f, arc: 0x0b0b0b, local: 0x9a9a9a, target: 0x0b0b0b };
+    ? {
+        sphere: 0x23272d,
+        graticule: 0x343940,
+        country: 0xe6e6e6,
+        arc: 0xf0f0f0,
+        local: 0x9a9a9a,
+        target: 0xffffff,
+        ocean: '#12151a',
+        land: '#272c33',
+        landAlt: '#2c3138',
+        countryLine: '#e6e6e6',
+      }
+    : {
+        sphere: 0xededed,
+        graticule: 0xc9c9c9,
+        country: 0x1f1f1f,
+        arc: 0x0b0b0b,
+        local: 0x9a9a9a,
+        target: 0x0b0b0b,
+        ocean: '#dfe4e8',
+        land: '#ffffff',
+        landAlt: '#fafbfc',
+        countryLine: '#3f444a',
+      };
+}
+
+/** 提取 GeoJSON feature 的多边形列表（忽略环的洞）。 */
+function polygonsOf(feature: CountryFeature): number[][][][] {
+  const geometry = feature.geometry as { type?: string; coordinates?: unknown } | null;
+  if (!geometry || !geometry.coordinates) return [];
+  if (geometry.type === 'Polygon') return [geometry.coordinates as number[][][]];
+  if (geometry.type === 'MultiPolygon') return geometry.coordinates as number[][][][];
+  return [];
+}
+
+const EARTH_TEXTURE_WIDTH = 2048;
+const EARTH_TEXTURE_HEIGHT = 1024;
+
+/** 绘制等距圆柱投影的球体贴图：海洋底色 + 大陆 + 国界。 */
+function buildEarthTexture(features: CountryFeature[]): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = EARTH_TEXTURE_WIDTH;
+  canvas.height = EARTH_TEXTURE_HEIGHT;
+  const ctx = canvas.getContext('2d');
+  const colors = palette();
+
+  if (ctx) {
+    ctx.fillStyle = colors.ocean;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.lineJoin = 'round';
+
+    for (let index = 0; index < features.length; index += 1) {
+      const feature = features[index];
+      if (!feature) continue;
+      ctx.fillStyle = index % 2 === 0 ? colors.land : colors.landAlt;
+      ctx.strokeStyle = colors.countryLine;
+      ctx.lineWidth = 1.1;
+
+      for (const polygon of polygonsOf(feature)) {
+        for (const ring of polygon) {
+          const points = ring as number[][];
+          if (points.length < 3) continue;
+          // 跨 180° 经线的国家：平移绘制三份，避免在贴图边缘断开
+          for (const shift of [-canvas.width, 0, canvas.width]) {
+            ctx.save();
+            ctx.translate(shift, 0);
+            ctx.beginPath();
+            let offset = 0;
+            for (let i = 0; i < points.length; i += 1) {
+              const point = points[i] as [number, number];
+              const lng = point[0];
+              const prevLng = i > 0 ? (points[i - 1] as [number, number])[0] : lng;
+              if (lng - prevLng > 180) offset -= 360;
+              else if (lng - prevLng < -180) offset += 360;
+              const x = ((lng + offset + 90) / 360) * canvas.width;
+              const y = ((90 - point[1]) / 180) * canvas.height;
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
 }
 
 /* ── 数学 / 坐标 ──────────────────────────────────────── */
@@ -238,6 +335,7 @@ class GlobeView {
   private readonly resizeObserver: ResizeObserver;
 
   private countryLines: THREE.LineSegments | null = null;
+  private features: CountryFeature[] | null = null;
   private arcLine: THREE.Line | null = null;
   private arcStartTime = 0;
   private arcTotal = 0;
@@ -315,7 +413,11 @@ class GlobeView {
   /** 页面主题切换后刷新地球配色。 */
   applyTheme(): void {
     const colors = palette();
-    (this.sphere.material as THREE.MeshBasicMaterial).color.setHex(colors.sphere);
+    if (this.features) {
+      this.setEarthTexture(this.features);
+    } else {
+      (this.sphere.material as THREE.MeshBasicMaterial).color.setHex(colors.sphere);
+    }
     this.graticuleMaterial.color.setHex(colors.graticule);
     if (this.countryLines) (this.countryLines.material as THREE.LineBasicMaterial).color.setHex(colors.country);
     if (this.arcLine) (this.arcLine.material as THREE.LineBasicMaterial).color.setHex(colors.arc);
@@ -336,6 +438,16 @@ class GlobeView {
       new THREE.LineBasicMaterial({ color: palette().country, transparent: true, opacity: 0.8 }),
     );
     this.group.add(this.countryLines);
+  }
+
+  /** 用等距圆柱贴图绘制海洋 / 大陆 / 国界，让陆地更清晰。 */
+  setEarthTexture(features: CountryFeature[]): void {
+    this.features = features;
+    const material = this.sphere.material as THREE.MeshBasicMaterial;
+    material.map?.dispose();
+    material.map = buildEarthTexture(features);
+    material.color.setHex(0xffffff);
+    material.needsUpdate = true;
   }
 
   setMarkers(specs: MarkerSpec[]): void {
@@ -674,6 +786,7 @@ export class WorldGlobe {
         polygons: extractPolygons(feature.geometry as GeoGeometry | null),
       }));
       this.view.setCountryLines(buildCountryLines(features, COUNTRY_LINE_RADIUS));
+      this.view.setEarthTexture(features);
       this.loaded = true;
     });
     try {
@@ -851,6 +964,7 @@ export function createMiniGlobe(container: HTMLElement): MiniGlobeHandle {
   void loadCountries()
     .then((features) => {
       view.setCountryLines(buildCountryLines(features, COUNTRY_LINE_RADIUS));
+      view.setEarthTexture(features);
     })
     .catch((error: unknown) => {
       console.error('mini globe 数据加载失败', error);
