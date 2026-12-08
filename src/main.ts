@@ -1,9 +1,9 @@
 import './style.css';
-import { offsetMinutes, snapshot, startClock } from './clock';
+import { offsetMinutes, snapshot, solarTimes, startClock } from './clock';
 import type { ClockSnapshot } from './clock';
 import { CAPITALS, TZ_TO_ISO, cityByIso, guessRegionFromLanguage } from './data/cities';
 import type { City } from './data/cities';
-import type { WorldGlobe } from './globe';
+import type { MiniGlobeHandle, WorldGlobe } from './globe';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -23,6 +23,9 @@ const dom = {
   searchInput: byId<HTMLInputElement>('search-input'),
   searchResults: byId('search-results'),
   backLocal: byId('back-local'),
+  themeToggle: byId('theme-toggle'),
+  updateToast: byId('update-toast'),
+  updateReload: byId('update-reload'),
   globeTrigger: byId('globe-trigger'),
   miniGlobe: byId('mini-globe'),
   globeModal: byId('globe-modal'),
@@ -206,6 +209,19 @@ function formatDelta(minutes: number): string {
   return rest === 0 ? `${sign}${hours}h` : `${sign}${hours}:${String(rest).padStart(2, '0')}`;
 }
 
+function formatMinutes(minutes: number): string {
+  const total = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** hero 副标题里的日出日落（当前显示城市）。 */
+function solarText(city: City | undefined): string {
+  if (!city) return '';
+  const solar = solarTimes(city.lat, city.lng, city.tz);
+  if (!solar) return '';
+  return ` · 日出 ${formatMinutes(solar.sunrise)} · 日落 ${formatMinutes(solar.sunset)}`;
+}
+
 /** 刷新每个方格的本地时间、昼夜、与当前显示城市的时差、跨日提示。 */
 function updateTiles(): void {
   const current = snapFor(activeTz());
@@ -238,6 +254,11 @@ function updateTiles(): void {
       cross.textContent = label;
       cross.hidden = label === '';
     }
+
+    const solar = solarTimes(city.lat, city.lng, city.tz);
+    tile.title = solar
+      ? `${city.country} · ${city.capital}\n日出 ${formatMinutes(solar.sunrise)} · 日落 ${formatMinutes(solar.sunset)}`
+      : `${city.country} · ${city.capital}`;
   });
 }
 
@@ -257,7 +278,7 @@ function render(): void {
   dom.heroSeconds.textContent = `:${snap.seconds}`;
   dom.heroDate.textContent = `${snap.date} ${snap.weekday}`;
   dom.heroLabel.textContent = heroLabel();
-  dom.heroMeta.textContent = `${snap.tz} · ${snap.offset}`;
+  dom.heroMeta.textContent = `${snap.tz} · ${snap.offset}${solarText(currentCity)}`;
 
   updateTiles();
 
@@ -325,6 +346,7 @@ let globeLoading = false;
 let busy = false;
 /** 地球内点选国家后的切页定时器，防止连续点击叠加 */
 let pickTimer = 0;
+let miniGlobeHandle: MiniGlobeHandle | null = null;
 
 async function ensureGlobe(): Promise<WorldGlobe> {
   if (globe) return globe;
@@ -585,12 +607,47 @@ dom.search.addEventListener('click', (event) => {
   if (event.target === dom.search) closeSearch();
 });
 
+/* ── 主题 ─────────────────────────────────────────────── */
+
+type Theme = 'light' | 'dark';
+const THEME_KEY = 'time-page-theme';
+
+function resolveTheme(): Theme {
+  const saved = window.localStorage.getItem(THEME_KEY);
+  if (saved === 'light' || saved === 'dark') return saved;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+let currentTheme: Theme = resolveTheme();
+
+function applyTheme(theme: Theme, persist: boolean): void {
+  currentTheme = theme;
+  document.documentElement.dataset.theme = theme;
+  if (persist) window.localStorage.setItem(THEME_KEY, theme);
+  dom.themeToggle.textContent = theme === 'dark' ? '亮色' : '暗色';
+  dom.themeToggle.setAttribute('aria-label', theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题');
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) meta.content = theme === 'dark' ? '#0d0e10' : '#ffffff';
+  globe?.applyTheme();
+  miniGlobeHandle?.applyTheme();
+}
+
+dom.themeToggle.addEventListener('click', (event) => {
+  event.stopPropagation();
+  applyTheme(currentTheme === 'dark' ? 'light' : 'dark', true);
+});
+
+// 用户没有手动选择时，跟随系统明暗
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (!window.localStorage.getItem(THEME_KEY)) applyTheme(resolveTheme(), false);
+});
+
 /* ── 启动 ─────────────────────────────────────────────── */
 
 function initMiniGlobe(): void {
   void import('./globe')
     .then((mod) => {
-      mod.createMiniGlobe(dom.miniGlobe);
+      miniGlobeHandle = mod.createMiniGlobe(dom.miniGlobe);
       window.setTimeout(() => {
         const canvas = dom.miniGlobe.querySelector('canvas');
         if (!canvas || canvas.width === 0 || canvas.height === 0) {
@@ -606,6 +663,7 @@ function initMiniGlobe(): void {
 }
 
 syncUrl(currentCity);
+applyTheme(currentTheme, false);
 renderCityTiles(pickRandomCities(currentCity));
 bindTilt(dom.globeTrigger);
 dom.backLocal.hidden = !(localCity && currentCity && currentCity.iso2 !== localCity.iso2);
@@ -621,9 +679,39 @@ window.setInterval(() => {
   }
 }, CITY_ROTATE_MS);
 
-// PWA：生产环境注册 Service Worker，安装后离线可用
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// PWA：生产环境注册 Service Worker；检测到新版本时提示刷新
+function showUpdateToast(): void {
+  dom.updateToast.hidden = false;
+}
+
+function setupServiceWorker(): void {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    void navigator.serviceWorker
+      .register(`${import.meta.env.BASE_URL}sw.js`)
+      .then((registration) => {
+        registration.addEventListener('updatefound', () => {
+          const worker = registration.installing;
+          if (!worker) return;
+          worker.addEventListener('statechange', () => {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+              showUpdateToast();
+            }
+          });
+        });
+        if (hadController) {
+          navigator.serviceWorker.addEventListener('controllerchange', showUpdateToast);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Service Worker 注册失败', error);
+      });
   });
 }
+
+setupServiceWorker();
+
+dom.updateReload.addEventListener('click', () => {
+  window.location.reload();
+});

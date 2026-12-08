@@ -48,8 +48,22 @@ const DEFAULT_LAT = 20;
 const DEFAULT_LNG = 100;
 const DEFAULT_RADIUS = R * 3.2;
 
-const COLOR_LOCAL = 0x9a9a9a;
-const COLOR_TARGET = 0x0b0b0b;
+interface GlobePalette {
+  sphere: number;
+  graticule: number;
+  country: number;
+  arc: number;
+  local: number;
+  target: number;
+}
+
+/** 按当前页面主题（html[data-theme]）取地球配色。 */
+function palette(): GlobePalette {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  return dark
+    ? { sphere: 0x17191c, graticule: 0x2c2f34, country: 0xe6e6e6, arc: 0xf0f0f0, local: 0x8a8a8a, target: 0xffffff }
+    : { sphere: 0xededed, graticule: 0xc9c9c9, country: 0x1f1f1f, arc: 0x0b0b0b, local: 0x9a9a9a, target: 0x0b0b0b };
+}
 
 /* ── 数学 / 坐标 ──────────────────────────────────────── */
 
@@ -200,7 +214,7 @@ interface FlyState {
 interface MarkerSpec {
   lat: number;
   lng: number;
-  color: number;
+  kind: 'local' | 'target';
   radius?: number;
 }
 
@@ -228,6 +242,8 @@ class GlobeView {
   private arcLine: THREE.Line | null = null;
   private arcStartTime = 0;
   private arcTotal = 0;
+  private readonly graticuleMaterial: THREE.LineBasicMaterial;
+  private lastMarkers: MarkerSpec[] = [];
   private fly: FlyState | null = null;
   private autoRotate: boolean;
   private lastTime = 0;
@@ -267,18 +283,17 @@ class GlobeView {
     this.scene.add(this.group);
     this.group.add(this.markers);
 
+    const colors = palette();
     this.sphere = new THREE.Mesh(
       new THREE.SphereGeometry(R, 64, 48),
-      new THREE.MeshBasicMaterial({ color: 0xededed }),
+      new THREE.MeshBasicMaterial({ color: colors.sphere }),
     );
     this.group.add(this.sphere);
 
+    this.graticuleMaterial = new THREE.LineBasicMaterial({ color: colors.graticule, transparent: true, opacity: 0.85 });
     const graticuleGeometry = new THREE.BufferGeometry();
     graticuleGeometry.setAttribute('position', new THREE.BufferAttribute(buildGraticule(GRATICULE_RADIUS), 3));
-    const graticule = new THREE.LineSegments(
-      graticuleGeometry,
-      new THREE.LineBasicMaterial({ color: 0xc9c9c9, transparent: true, opacity: 0.85 }),
-    );
+    const graticule = new THREE.LineSegments(graticuleGeometry, this.graticuleMaterial);
     this.group.add(graticule);
 
     if (options.interactive) {
@@ -298,6 +313,16 @@ class GlobeView {
     this.autoRotate = value;
   }
 
+  /** 页面主题切换后刷新地球配色。 */
+  applyTheme(): void {
+    const colors = palette();
+    (this.sphere.material as THREE.MeshBasicMaterial).color.setHex(colors.sphere);
+    this.graticuleMaterial.color.setHex(colors.graticule);
+    if (this.countryLines) (this.countryLines.material as THREE.LineBasicMaterial).color.setHex(colors.country);
+    if (this.arcLine) (this.arcLine.material as THREE.LineBasicMaterial).color.setHex(colors.arc);
+    if (this.lastMarkers.length > 0) this.setMarkers(this.lastMarkers);
+  }
+
   /** 国家边界线（数据加载完成后调用）。 */
   setCountryLines(positions: Float32Array): void {
     if (this.countryLines) {
@@ -309,17 +334,19 @@ class GlobeView {
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.countryLines = new THREE.LineSegments(
       geometry,
-      new THREE.LineBasicMaterial({ color: 0x1f1f1f, transparent: true, opacity: 0.8 }),
+      new THREE.LineBasicMaterial({ color: palette().country, transparent: true, opacity: 0.8 }),
     );
     this.group.add(this.countryLines);
   }
 
   setMarkers(specs: MarkerSpec[]): void {
+    this.lastMarkers = specs;
     this.disposeMarkers();
+    const colors = palette();
     for (const spec of specs) {
       const mesh = new THREE.Mesh(
         new THREE.SphereGeometry(spec.radius ?? 2.6, 16, 12),
-        new THREE.MeshBasicMaterial({ color: spec.color }),
+        new THREE.MeshBasicMaterial({ color: spec.kind === 'local' ? colors.local : colors.target }),
       );
       mesh.position.copy(cartesian(spec.lat, spec.lng, R * 1.012));
       this.markers.add(mesh);
@@ -327,6 +354,7 @@ class GlobeView {
   }
 
   clearMarkers(): void {
+    this.lastMarkers = [];
     this.disposeMarkers();
   }
 
@@ -364,7 +392,7 @@ class GlobeView {
     geometry.setDrawRange(0, 0);
     this.arcLine = new THREE.Line(
       geometry,
-      new THREE.LineBasicMaterial({ color: 0x1f1f1f, transparent: true, opacity: 0.9 }),
+      new THREE.LineBasicMaterial({ color: palette().arc, transparent: true, opacity: 0.9 }),
     );
     this.group.add(this.arcLine);
     this.arcTotal = points.length;
@@ -656,8 +684,8 @@ export class WorldGlobe {
     if (from && from.iso2 !== city.iso2) this.view.setArc(from, city);
     else this.view.clearArc();
 
-    const markers: MarkerSpec[] = [{ lat: city.lat, lng: city.lng, color: COLOR_TARGET }];
-    if (from) markers.unshift({ lat: from.lat, lng: from.lng, color: COLOR_LOCAL });
+    const markers: MarkerSpec[] = [{ lat: city.lat, lng: city.lng, kind: 'target' }];
+    if (from) markers.unshift({ lat: from.lat, lng: from.lng, kind: 'local' });
     this.view.setMarkers(markers);
 
     this.view.setAutoRotate(false);
@@ -666,6 +694,10 @@ export class WorldGlobe {
 
   zoomIn(): void {
     this.view.zoomTo(0.9, 800);
+  }
+
+  applyTheme(): void {
+    this.view.applyTheme();
   }
 
   close(): void {
@@ -700,7 +732,7 @@ export class WorldGlobe {
     this.lastShown = null;
     this.el.card.hidden = true;
     this.view.clearArc();
-    if (from) this.view.setMarkers([{ lat: from.lat, lng: from.lng, color: COLOR_LOCAL }]);
+    if (from) this.view.setMarkers([{ lat: from.lat, lng: from.lng, kind: 'local' }]);
     else this.view.clearMarkers();
     this.view.lookAtLatLng(from?.lat ?? DEFAULT_LAT, from?.lng ?? DEFAULT_LNG, from ? 2.05 : 2.2, 1200);
   }
@@ -729,7 +761,11 @@ export class WorldGlobe {
 
 /* ── mini 地球 ────────────────────────────────────────── */
 
-export function createMiniGlobe(container: HTMLElement): void {
+export interface MiniGlobeHandle {
+  applyTheme(): void;
+}
+
+export function createMiniGlobe(container: HTMLElement): MiniGlobeHandle {
   const view = new GlobeView(container, {
     interactive: false,
     autoRotate: true,
@@ -744,4 +780,6 @@ export function createMiniGlobe(container: HTMLElement): void {
     .catch((error: unknown) => {
       console.error('mini globe 数据加载失败', error);
     });
+
+  return { applyTheme: () => view.applyTheme() };
 }

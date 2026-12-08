@@ -8,8 +8,26 @@
   --line: #e4e4e4;
   --hover: #ededed;
   --grid: rgba(0, 0, 0, 0.032);
+  --scrim: rgba(255, 255, 255, 0.72);
+  --edge: #ffffff;
+  --warn: #b06a00;
   --font: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --num: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0d0e10;
+  --paper: #0a0b0d;
+  --fg: #ececec;
+  --muted: #9d9d9d;
+  --faint: #6f6f6f;
+  --line: #26282c;
+  --hover: #191b1e;
+  --grid: rgba(255, 255, 255, 0.045);
+  --scrim: rgba(10, 11, 13, 0.72);
+  --edge: #ffffff;
+  --warn: #e0a040;
 }
 
 * {
@@ -110,6 +128,15 @@ button {
 .ghost-btn:hover {
   background: var(--bg);
   color: var(--fg);
+}
+
+.ghost-btn--plain {
+  background: transparent;
+  color: var(--fg);
+}
+
+.ghost-btn--plain:hover {
+  background: var(--hover);
 }
 
 .ghost-btn[hidden] {
@@ -303,7 +330,7 @@ button {
 /* 动态高亮边线：只在鼠标靠近、降低的一侧出现 */
 .tilt-edge {
   position: absolute;
-  background: #ffffff;
+  background: var(--edge);
   box-shadow: 0 0 5px rgba(0, 0, 0, 0.35);
   opacity: 0;
   pointer-events: none;
@@ -390,6 +417,11 @@ button {
   display: block;
 }
 
+/* 深色主题下反转兜底球的明暗 */
+[data-theme='dark'] .globe-trigger__fallback {
+  filter: invert(1);
+}
+
 .globe-trigger__label {
   font-family: var(--num);
   font-size: 9px;
@@ -412,7 +444,7 @@ button {
 .globe-modal__backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(255, 255, 255, 0.58);
+  background: var(--scrim);
   backdrop-filter: blur(16px) saturate(120%);
   opacity: 0;
   transition: opacity 0.42s ease;
@@ -543,25 +575,11 @@ button {
 .globe-card__note {
   margin: 10px 0 0;
   font-size: 11px;
-  color: #b06a00;
+  color: var(--warn);
 }
 
 .globe-card__note[hidden] {
   display: none;
-}
-
-/* 地球悬浮标签 */
-.scene-tooltip {
-  color: var(--fg) !important;
-  font-family: var(--font) !important;
-  font-size: 12px !important;
-}
-
-.globe__label {
-  padding: 4px 9px;
-  background: var(--bg);
-  border: 1px solid var(--fg);
-  white-space: nowrap;
 }
 
 /* ── 全屏时间 ─────────────────────────────────────────── */
@@ -645,7 +663,7 @@ button {
   align-items: flex-start;
   justify-content: center;
   padding-top: 16vh;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--scrim);
   backdrop-filter: blur(10px);
 }
 
@@ -722,6 +740,43 @@ button {
   padding: 16px 18px;
   font-size: 12px;
   color: var(--faint);
+}
+
+/* ── 更新提示 ─────────────────────────────────────────── */
+
+.update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(20px, 4vh, 40px);
+  transform: translateX(-50%);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  background: var(--bg);
+  border: 1px solid var(--fg);
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.08);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.update-toast[hidden] {
+  display: none;
+}
+
+.update-toast__btn {
+  padding: 5px 12px;
+  border: 0;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
+.update-toast__btn:hover {
+  opacity: 0.75;
 }
 
 /* ── 响应式 ───────────────────────────────────────────── */

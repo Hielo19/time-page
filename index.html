@@ -3,9 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#ffffff" />
     <title>时间页 · 世界时钟</title>
+    <script>
+      // 尽早确定主题，避免深色首屏白闪
+      (function () {
+        try {
+          var saved = localStorage.getItem('time-page-theme');
+          var theme =
+            saved === 'light' || saved === 'dark'
+              ? saved
+              : window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.content = theme === 'dark' ? '#0d0e10' : '#ffffff';
+        } catch (error) {
+          /* 忽略存储不可用的情况 */
+        }
+      })();
+    </script>
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="apple-touch-icon" href="%BASE_URL%icons/icon-180.png" />
@@ -18,6 +37,7 @@
         <p class="brand">TIME PAGE <span class="brand__sub">世界时钟</span></p>
         <div class="head__right">
           <button id="back-local" class="ghost-btn" type="button" hidden data-interactive>回到本地</button>
+          <button id="theme-toggle" class="ghost-btn ghost-btn--plain" type="button" data-interactive aria-label="切换主题">暗色</button>
         </div>
       </header>
 
@@ -81,6 +101,11 @@
       </p>
       <p class="focus__date" id="focus-date">--</p>
       <p class="focus__exit">点击任意处返回</p>
+    </div>
+
+    <div id="update-toast" class="update-toast" hidden data-interactive>
+      <span class="update-toast__text">新版本已就绪</span>
+      <button id="update-reload" class="update-toast__btn" type="button">刷新</button>
     </div>
 
     <div id="search" class="search" hidden data-interactive>

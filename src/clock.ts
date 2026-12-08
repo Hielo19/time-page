@@ -91,6 +91,38 @@ export function snapshot(tz: string, at: Date = new Date()): ClockSnapshot {
   };
 }
 
+export interface SolarWindow {
+  /** 日出（当地钟表时间，分钟，0-1439） */
+  sunrise: number;
+  /** 日落（当地钟表时间，分钟，0-1439） */
+  sunset: number;
+}
+
+/**
+ * 估算某地当天的日出日落（简化模型，忽略均时差与海拔，误差约 ±10 分钟）。
+ * 极昼 / 极夜返回 null。
+ */
+export function solarTimes(lat: number, lng: number, tz: string, at: Date = new Date()): SolarWindow | null {
+  const offset = offsetMinutes(tz, at);
+  const year = at.getUTCFullYear();
+  const dayStart = Date.UTC(year, at.getUTCMonth(), at.getUTCDate());
+  const dayOfYear = Math.floor((dayStart - Date.UTC(year, 0, 1)) / 86_400_000) + 1;
+
+  const declination = 23.44 * (Math.PI / 180) * Math.sin((2 * Math.PI * (dayOfYear - 81)) / 365);
+  const latRad = (lat * Math.PI) / 180;
+  const cosHourAngle = -Math.tan(latRad) * Math.tan(declination);
+  if (cosHourAngle >= 1 || cosHourAngle <= -1) return null;
+
+  const hourAngle = (Math.acos(cosHourAngle) * 180) / Math.PI;
+  const solarNoonUtc = 720 - 4 * lng;
+  const toLocal = (minutes: number): number => (((minutes + offset) % 1440) + 1440) % 1440;
+
+  return {
+    sunrise: toLocal(solarNoonUtc - 4 * hourAngle),
+    sunset: toLocal(solarNoonUtc + 4 * hourAngle),
+  };
+}
+
 /**
  * 每帧检查，只有整秒变化时才回调，避免 setInterval 的累积漂移；
  * 页面不可见时 rAF 自动暂停。返回取消函数。
