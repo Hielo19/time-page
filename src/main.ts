@@ -718,7 +718,7 @@ function applyTheme(theme: Theme, persist: boolean, animate = true): void {
     currentTheme = theme;
     document.documentElement.dataset.theme = theme;
     if (persist) window.localStorage.setItem(THEME_KEY, theme);
-    dom.themeToggle.textContent = theme === 'dark' ? '昼' : '夜';
+    dom.themeToggle.textContent = theme === 'dark' ? '夜' : '昼';
     dom.themeToggle.setAttribute('aria-label', theme === 'dark' ? '切换到昼' : '切换到夜');
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (meta) meta.content = theme === 'dark' ? '#16181c' : '#ffffff';
