@@ -160,21 +160,11 @@ function buildEarthTexture(features: CountryFeature[]): THREE.CanvasTexture {
         }
       }
 
-      // 南极洲数据最南只到 -85.6°，贴图底部（南极点附近）补满陆地，避免极冠露出海洋色
+      // 南极洲数据在多数经度上只到约 -84°，从该纬度到底边整宽补满极冠陆地
       if (String(feature.id) === '010') {
-        let southY = 0;
-        for (const polygon of polygonsOf(feature)) {
-          for (const ring of polygon) {
-            for (const point of ring as number[][]) {
-              const y = ((90 - (point[1] as number)) / 180) * canvas.height;
-              if (y > southY) southY = y;
-            }
-          }
-        }
-        if (southY > 0 && southY < canvas.height) {
-          ctx.fillStyle = index % 2 === 0 ? colors.land : colors.landAlt;
-          ctx.fillRect(0, southY, canvas.width, canvas.height - southY);
-        }
+        const capY = ((90 - -84) / 180) * canvas.height;
+        ctx.fillStyle = index % 2 === 0 ? colors.land : colors.landAlt;
+        ctx.fillRect(0, capY, canvas.width, canvas.height - capY);
       }
     }
   }
