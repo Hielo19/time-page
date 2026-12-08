@@ -135,8 +135,8 @@ function buildEarthTexture(features: CountryFeature[]): THREE.CanvasTexture {
             if (lng > maxLng) maxLng = lng;
           }
 
-          // 只有跨 180° 经线的国家才平移绘制三份，其余只画一次
-          const shifts = maxLng - minLng > 180 ? [-canvas.width, 0, canvas.width] : [0];
+          // 经度越过 -90°（贴图左边缘）的国家需要补画右侧副本，否则西半部会被裁掉
+          const shifts = minLng < -90 || maxLng > 270 ? [-canvas.width, 0, canvas.width] : [0];
           for (const shift of shifts) {
             ctx.save();
             ctx.translate(shift, 0);
