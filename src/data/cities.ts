@@ -168,6 +168,7 @@ export const CAPITALS: City[] = [
  * 第一版先覆盖美国的主要时区城市，后续可扩展俄罗斯、澳大利亚等。
  */
 export const EXTRA_CITIES: City[] = [
+  // ── 美国 ──────────────────────────────────────────────
   { id: 'us-new-york', iso2: 'US', num: '840', country: '美国', capital: '纽约', tz: 'America/New_York', isCapital: false, lat: 40.7128, lng: -74.006 },
   { id: 'us-chicago', iso2: 'US', num: '840', country: '美国', capital: '芝加哥', tz: 'America/Chicago', isCapital: false, lat: 41.8781, lng: -87.6298 },
   { id: 'us-denver', iso2: 'US', num: '840', country: '美国', capital: '丹佛', tz: 'America/Denver', isCapital: false, lat: 39.7392, lng: -104.9903 },
@@ -175,6 +176,51 @@ export const EXTRA_CITIES: City[] = [
   { id: 'us-phoenix', iso2: 'US', num: '840', country: '美国', capital: '凤凰城', tz: 'America/Phoenix', isCapital: false, lat: 33.4484, lng: -112.074 },
   { id: 'us-anchorage', iso2: 'US', num: '840', country: '美国', capital: '安克雷奇', tz: 'America/Anchorage', isCapital: false, lat: 61.2181, lng: -149.9003 },
   { id: 'us-honolulu', iso2: 'US', num: '840', country: '美国', capital: '火奴鲁鲁', tz: 'Pacific/Honolulu', isCapital: false, lat: 21.3069, lng: -157.8583 },
+
+  // ── 俄罗斯 ────────────────────────────────────────────
+  { id: 'ru-yekaterinburg', iso2: 'RU', num: '643', country: '俄罗斯', capital: '叶卡捷琳堡', tz: 'Asia/Yekaterinburg', isCapital: false, lat: 56.8389, lng: 60.6057 },
+  { id: 'ru-novosibirsk', iso2: 'RU', num: '643', country: '俄罗斯', capital: '新西伯利亚', tz: 'Asia/Novosibirsk', isCapital: false, lat: 55.0084, lng: 82.9357 },
+  { id: 'ru-krasnoyarsk', iso2: 'RU', num: '643', country: '俄罗斯', capital: '克拉斯诺亚尔斯克', tz: 'Asia/Krasnoyarsk', isCapital: false, lat: 56.0153, lng: 92.8932 },
+  { id: 'ru-irkutsk', iso2: 'RU', num: '643', country: '俄罗斯', capital: '伊尔库茨克', tz: 'Asia/Irkutsk', isCapital: false, lat: 52.2871, lng: 104.305 },
+  { id: 'ru-yakutsk', iso2: 'RU', num: '643', country: '俄罗斯', capital: '雅库茨克', tz: 'Asia/Yakutsk', isCapital: false, lat: 62.0355, lng: 129.6755 },
+  { id: 'ru-vladivostok', iso2: 'RU', num: '643', country: '俄罗斯', capital: '符拉迪沃斯托克', tz: 'Asia/Vladivostok', isCapital: false, lat: 43.1155, lng: 131.8855 },
+  { id: 'ru-kamchatka', iso2: 'RU', num: '643', country: '俄罗斯', capital: '堪察加', tz: 'Asia/Kamchatka', isCapital: false, lat: 53.037, lng: 158.6559 },
+  { id: 'ru-kaliningrad', iso2: 'RU', num: '643', country: '俄罗斯', capital: '加里宁格勒', tz: 'Europe/Kaliningrad', isCapital: false, lat: 54.7104, lng: 20.4522 },
+
+  // ── 澳大利亚 ──────────────────────────────────────────
+  { id: 'au-sydney', iso2: 'AU', num: '036', country: '澳大利亚', capital: '悉尼', tz: 'Australia/Sydney', isCapital: false, lat: -33.8688, lng: 151.2093 },
+  { id: 'au-melbourne', iso2: 'AU', num: '036', country: '澳大利亚', capital: '墨尔本', tz: 'Australia/Melbourne', isCapital: false, lat: -37.8136, lng: 144.9631 },
+  { id: 'au-brisbane', iso2: 'AU', num: '036', country: '澳大利亚', capital: '布里斯班', tz: 'Australia/Brisbane', isCapital: false, lat: -27.4698, lng: 153.0251 },
+  { id: 'au-perth', iso2: 'AU', num: '036', country: '澳大利亚', capital: '珀斯', tz: 'Australia/Perth', isCapital: false, lat: -31.9505, lng: 115.8605 },
+  { id: 'au-adelaide', iso2: 'AU', num: '036', country: '澳大利亚', capital: '阿德莱德', tz: 'Australia/Adelaide', isCapital: false, lat: -34.9285, lng: 138.6007 },
+  { id: 'au-darwin', iso2: 'AU', num: '036', country: '澳大利亚', capital: '达尔文', tz: 'Australia/Darwin', isCapital: false, lat: -12.4634, lng: 130.8456 },
+
+  // ── 加拿大 ────────────────────────────────────────────
+  { id: 'ca-toronto', iso2: 'CA', num: '124', country: '加拿大', capital: '多伦多', tz: 'America/Toronto', isCapital: false, lat: 43.6532, lng: -79.3832 },
+  { id: 'ca-vancouver', iso2: 'CA', num: '124', country: '加拿大', capital: '温哥华', tz: 'America/Vancouver', isCapital: false, lat: 49.2827, lng: -123.1207 },
+  { id: 'ca-calgary', iso2: 'CA', num: '124', country: '加拿大', capital: '卡尔加里', tz: 'America/Edmonton', isCapital: false, lat: 51.0447, lng: -114.0719 },
+  { id: 'ca-winnipeg', iso2: 'CA', num: '124', country: '加拿大', capital: '温尼伯', tz: 'America/Winnipeg', isCapital: false, lat: 49.8951, lng: -97.1384 },
+  { id: 'ca-halifax', iso2: 'CA', num: '124', country: '加拿大', capital: '哈利法克斯', tz: 'America/Halifax', isCapital: false, lat: 44.6488, lng: -63.5752 },
+
+  // ── 巴西 ──────────────────────────────────────────────
+  { id: 'br-sao-paulo', iso2: 'BR', num: '076', country: '巴西', capital: '圣保罗', tz: 'America/Sao_Paulo', isCapital: false, lat: -23.5505, lng: -46.6333 },
+  { id: 'br-rio', iso2: 'BR', num: '076', country: '巴西', capital: '里约热内卢', tz: 'America/Sao_Paulo', isCapital: false, lat: -22.9068, lng: -43.1729 },
+  { id: 'br-manaus', iso2: 'BR', num: '076', country: '巴西', capital: '马瑙斯', tz: 'America/Manaus', isCapital: false, lat: -3.119, lng: -60.0217 },
+  { id: 'br-fortaleza', iso2: 'BR', num: '076', country: '巴西', capital: '福塔莱萨', tz: 'America/Fortaleza', isCapital: false, lat: -3.7319, lng: -38.5267 },
+
+  // ── 印度尼西亚 ────────────────────────────────────────
+  { id: 'id-denpasar', iso2: 'ID', num: '360', country: '印度尼西亚', capital: '登巴萨', tz: 'Asia/Makassar', isCapital: false, lat: -8.65, lng: 115.2167 },
+  { id: 'id-jayapura', iso2: 'ID', num: '360', country: '印度尼西亚', capital: '查亚普拉', tz: 'Asia/Jayapura', isCapital: false, lat: -2.5916, lng: 140.669 },
+
+  // ── 墨西哥 ────────────────────────────────────────────
+  { id: 'mx-cancun', iso2: 'MX', num: '484', country: '墨西哥', capital: '坎昆', tz: 'America/Cancun', isCapital: false, lat: 21.1619, lng: -86.8515 },
+  { id: 'mx-tijuana', iso2: 'MX', num: '484', country: '墨西哥', capital: '蒂华纳', tz: 'America/Tijuana', isCapital: false, lat: 32.5149, lng: -117.0382 },
+
+  // ── 西班牙 / 葡萄牙 / 智利 / 新西兰（离岛时区） ───────
+  { id: 'es-canary', iso2: 'ES', num: '724', country: '西班牙', capital: '拉斯帕尔马斯', tz: 'Atlantic/Canary', isCapital: false, lat: 28.1235, lng: -15.4363 },
+  { id: 'pt-azores', iso2: 'PT', num: '620', country: '葡萄牙', capital: '蓬塔德尔加达', tz: 'Atlantic/Azores', isCapital: false, lat: 37.7412, lng: -25.6756 },
+  { id: 'cl-easter', iso2: 'CL', num: '152', country: '智利', capital: '复活节岛', tz: 'Pacific/Easter', isCapital: false, lat: -27.1127, lng: -109.3497 },
+  { id: 'nz-chatham', iso2: 'NZ', num: '554', country: '新西兰', capital: '查塔姆群岛', tz: 'Pacific/Chatham', isCapital: false, lat: -43.9535, lng: -176.5597 },
 ];
 
 /** 全部城市：首都在前，额外城市在后（同一国家首都排第一）。 */
@@ -260,7 +306,10 @@ export const TZ_TO_ISO: Record<string, string> = {
   'Europe/Riga': 'LV',
   'Europe/Vilnius': 'LT',
   'Europe/Tallinn': 'EE',
-  'Europe/Moscow': 'RU',
+  'Europe/Moscow': 'RU', 'Europe/Kaliningrad': 'RU', 'Europe/Samara': 'RU',
+  'Asia/Yekaterinburg': 'RU', 'Asia/Omsk': 'RU', 'Asia/Novosibirsk': 'RU', 'Asia/Krasnoyarsk': 'RU',
+  'Asia/Irkutsk': 'RU', 'Asia/Yakutsk': 'RU', 'Asia/Vladivostok': 'RU', 'Asia/Magadan': 'RU',
+  'Asia/Sakhalin': 'RU', 'Asia/Kamchatka': 'RU',
   'Atlantic/Reykjavik': 'IS',
   // 非洲
   'Africa/Cairo': 'EG',
@@ -312,6 +361,8 @@ export const TZ_TO_ISO: Record<string, string> = {
   'Pacific/Fiji': 'FJ',
   'Pacific/Port_Moresby': 'PG',
   'Pacific/Tahiti': 'PF',
+  'Pacific/Easter': 'CL',
+  'Pacific/Chatham': 'NZ',
 };
 
 const byIso = new Map(CAPITALS.map((city) => [city.iso2, city]));
