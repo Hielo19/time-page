@@ -44,6 +44,8 @@
 
 ## 快速开始
 
+建议使用 Node.js 22.18+ 或 24 和 pnpm 11。测试使用 Node.js 内置测试运行器，模拟浏览器事件、缓存和 WebGL 输出。
+
 ```bash
 pnpm install
 pnpm dev
@@ -52,6 +54,7 @@ pnpm dev
 构建与预览：
 
 ```bash
+pnpm test
 pnpm build
 pnpm preview
 ```
@@ -85,7 +88,7 @@ time-page/
 
 - 增删国家或改首都/时区/坐标：编辑 `src/data/cities.ts` 的 `CAPITALS`。
 - 多时区国家的额外城市放在 `EXTRA_CITIES`，合并为 `CITIES` 供搜索、方格与城市列表使用。
-- `TZ_TO_ISO` 把浏览器时区映射到国家；地图上没有时用 `navigator.languages` 的地区兜底。
+- 本地时间直接使用系统时区。坐标采用该时区的代表城市，未匹配到城市时省略本地日出日落。显式选中的城市使用唯一标识写入网址。
 - 时区一律用 IANA 名称（如 `Asia/Shanghai`），不要写 `UTC+8`，否则夏令时会出错。
 
 ## 刷新静态素材
@@ -100,10 +103,11 @@ PWA 图标用 Pillow 生成：`python scripts/generate-icons.py`。
 ## 实现要点
 
 - 时间用 `requestAnimationFrame` 按整秒对齐刷新，不用 `setInterval`，避免累积漂移。
-- 地球模块 `import()` 懒加载，体积约 550 KB（gzip 约 140 KB）；首屏 JS 约 30 KB。
+- 地球模块和 Three.js 按需加载，大小地球共用边界几何与主题贴图。
 - 地球用 three.js 直接绘制（球体 + 经纬网 + 国家边界线），点击拾取用射线与球体求交后反解经纬度。
 - 主题通过 `html[data-theme]` + CSS 变量切换，首屏用内联脚本提前定色避免白闪。
-- 日出日落用太阳赤纬 + 时角公式估算，忽略均时差与地形，误差约 ±15 分钟。
+- 日出日落根据当地日期及事件发生时的时区，按 [NOAA 太阳位置公式](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) 估算，含均时差和折射修正，未计地形和海拔。
+- 地图区域采用代表城市或科考站，坐标和时区参考 [IANA tzdb](https://data.iana.org/time-zones/tzdb/zone.tab)。南极洲显示麦克默多站的时间。
 
 ## 环境说明
 

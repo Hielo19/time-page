@@ -6,9 +6,10 @@
  * - 主地球支持拖拽旋转、滚轮缩放、点击国家拾取、镜头飞行
  * - mini 地球只自转
  */
+import { pointInPolygon, unwrapRing } from './geography';
 import * as THREE from 'three';
 import { snapshot } from './clock';
-import { citiesByIso, cityByNum } from './data/cities';
+import { citiesByIso, mapCity, sameCity } from './data/cities';
 import type { City } from './data/cities';
 
 interface CountryFeature {
@@ -16,14 +17,20 @@ interface CountryFeature {
   id?: string | number;
   properties: {
     name?: string;
-    iso2?: string;
   };
   geometry: unknown;
 }
 
-interface GeoGeometry {
-  type: string;
-  coordinates: unknown;
+interface Region {
+  feature: CountryFeature;
+  city?: City;
+  polygons: number[][][][];
+}
+
+interface EarthData {
+  regions: Region[];
+  borders: THREE.BufferGeometry;
+  textures: Map<string, THREE.CanvasTexture>;
 }
 
 export interface GlobeElements {
@@ -56,11 +63,10 @@ interface GlobePalette {
   arc: number;
   local: number;
   target: number;
-  /** 球体贴图：海洋 / 大陆 / 大陆微差 / 国界线 */
+  /** 球体贴图的海洋和两种陆地颜色 */
   ocean: string;
   land: string;
   landAlt: string;
-  countryLine: string;
 }
 
 /** 按当前页面主题（html[data-theme]）取地球配色。 */
@@ -77,7 +83,6 @@ function palette(): GlobePalette {
         ocean: '#12151a',
         land: '#272c33',
         landAlt: '#2c3138',
-        countryLine: '#e6e6e6',
       }
     : {
         sphere: 0xededed,
@@ -89,11 +94,10 @@ function palette(): GlobePalette {
         ocean: '#dfe4e8',
         land: '#ffffff',
         landAlt: '#fafbfc',
-        countryLine: '#3f444a',
       };
 }
 
-/** 提取 GeoJSON feature 的多边形列表（忽略环的洞）。 */
+/** 提取多边形，保留内环。 */
 function polygonsOf(feature: CountryFeature): number[][][][] {
   const geometry = feature.geometry as { type?: string; coordinates?: unknown } | null;
   if (!geometry || !geometry.coordinates) return [];
@@ -106,73 +110,50 @@ const EARTH_TEXTURE_WIDTH = 2048;
 const EARTH_TEXTURE_HEIGHT = 1024;
 
 /** 绘制等距圆柱投影的球体贴图：只画海洋底色与大陆填充，国界交给 3D 线，保持锐利。 */
-function buildEarthTexture(features: CountryFeature[]): THREE.CanvasTexture {
+function earthTexture(data: EarthData): THREE.CanvasTexture {
+  const colors = palette();
+  const cached = data.textures.get(colors.ocean);
+  if (cached) return cached;
   const canvas = document.createElement('canvas');
   canvas.width = EARTH_TEXTURE_WIDTH;
   canvas.height = EARTH_TEXTURE_HEIGHT;
   const ctx = canvas.getContext('2d');
-  const colors = palette();
-
   if (ctx) {
     ctx.fillStyle = colors.ocean;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    for (let index = 0; index < features.length; index += 1) {
-      const feature = features[index];
-      if (!feature) continue;
+    data.regions.forEach(({ polygons }, index) => {
       ctx.fillStyle = index % 2 === 0 ? colors.land : colors.landAlt;
-
-      for (const polygon of polygonsOf(feature)) {
-        for (const ring of polygon) {
-          const points = ring as number[][];
-          if (points.length < 3) continue;
-
-          let minLng = Infinity;
-          let maxLng = -Infinity;
-          for (let i = 0; i < points.length; i += 1) {
-            const lng = (points[i] as [number, number])[0];
-            if (lng < minLng) minLng = lng;
-            if (lng > maxLng) maxLng = lng;
-          }
-
-          // 经度越过 -90°（贴图左边缘）的国家需要补画右侧副本，否则西半部会被裁掉
-          const shifts = minLng < -90 || maxLng > 270 ? [-canvas.width, 0, canvas.width] : [0];
-          for (const shift of shifts) {
-            ctx.save();
-            ctx.translate(shift, 0);
-            ctx.beginPath();
-            let offset = 0;
-            for (let i = 0; i < points.length; i += 1) {
-              const point = points[i] as [number, number];
-              const lng = point[0];
-              const prevLng = i > 0 ? (points[i - 1] as [number, number])[0] : lng;
-              if (lng - prevLng > 180) offset -= 360;
-              else if (lng - prevLng < -180) offset += 360;
-              const x = ((lng + offset + 90) / 360) * canvas.width;
-              const y = ((90 - point[1]) / 180) * canvas.height;
+      for (const polygon of polygons) {
+        // 贴图覆盖经度 [-90, 270]，在接缝处绘制相邻副本。
+        let west = Infinity;
+        let east = -Infinity;
+        for (const [lng] of polygon[0] ?? []) {
+          west = Math.min(west, lng);
+          east = Math.max(east, lng);
+        }
+        for (let shift = Math.ceil((-90 - east) / 360); shift <= (270 - west) / 360; shift++) {
+          ctx.beginPath();
+          for (const ring of polygon) {
+            ring.forEach(([lng, lat], i) => {
+              const x = ((lng + 90) / 360 + shift) * canvas.width;
+              const y = ((90 - lat) / 180) * canvas.height;
               if (i === 0) ctx.moveTo(x, y);
               else ctx.lineTo(x, y);
-            }
+            });
             ctx.closePath();
-            ctx.fill();
-            ctx.restore();
           }
+          ctx.fill('evenodd');
         }
       }
-
-      // 南极洲数据在多数经度上只到约 -84°，从该纬度到底边整宽补满极冠陆地
-      if (String(feature.id) === '010') {
-        const capY = ((90 - -84) / 180) * canvas.height;
-        ctx.fillStyle = index % 2 === 0 ? colors.land : colors.landAlt;
-        ctx.fillRect(0, capY, canvas.width, canvas.height - capY);
-      }
-    }
+    });
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.anisotropy = 8;
+  data.textures.set(colors.ocean, texture);
   return texture;
 }
 
@@ -238,16 +219,9 @@ function buildGraticule(radius: number): Float32Array {
   return new Float32Array(points);
 }
 
-function extractPolygons(geometry: GeoGeometry | null): number[][][][] {
-  if (!geometry) return [];
-  if (geometry.type === 'Polygon') return [geometry.coordinates as number[][][]];
-  if (geometry.type === 'MultiPolygon') return geometry.coordinates as number[][][][];
-  return [];
-}
-
 function buildCountryLines(features: CountryFeature[], radius: number): Float32Array {
   const points: number[] = [];
-  const steps = 6;
+
 
   const addRing = (ring: number[][]): void => {
     for (let i = 0; i < ring.length - 1; i += 1) {
@@ -261,6 +235,8 @@ function buildCountryLines(features: CountryFeature[], radius: number): Float32A
       let deltaLng = lng2 - lng1;
       if (deltaLng > 180) deltaLng -= 360;
       if (deltaLng < -180) deltaLng += 360;
+      // 仅细分长边，保证弦线留在球面外侧。
+      const steps = Math.max(1, Math.ceil(Math.hypot(deltaLng, lat2 - lat1) / 4));
       for (let step = 0; step < steps; step += 1) {
         const t1 = step / steps;
         const t2 = (step + 1) / steps;
@@ -272,39 +248,13 @@ function buildCountryLines(features: CountryFeature[], radius: number): Float32A
   };
 
   for (const feature of features) {
-    for (const polygon of extractPolygons(feature.geometry as GeoGeometry | null)) {
+    for (const polygon of polygonsOf(feature)) {
       for (const ring of polygon) {
         addRing(ring);
       }
     }
   }
   return new Float32Array(points);
-}
-
-/* ── 拾取（经纬度平面内点在多边形内） ─────────────────── */
-
-function pointInRing(x: number, y: number, ring: number[][]): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-    const xi = ring[i]?.[0] ?? 0;
-    const yi = ring[i]?.[1] ?? 0;
-    const xj = ring[j]?.[0] ?? 0;
-    const yj = ring[j]?.[1] ?? 0;
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
-
-function pointInPolygon(lng: number, lat: number, rings: number[][][]): boolean {
-  const outer = rings[0];
-  if (!outer || !pointInRing(lng, lat, outer)) return false;
-  for (let i = 1; i < rings.length; i += 1) {
-    const hole = rings[i];
-    if (hole && pointInRing(lng, lat, hole)) return false;
-  }
-  return true;
 }
 
 /* ── 渲染视图 ─────────────────────────────────────────── */
@@ -331,6 +281,7 @@ interface ViewOptions {
   interactive: boolean;
   autoRotate: boolean;
   rotateSpeed: number;
+  onInteract?: () => void;
   onPick?: (lat: number, lng: number) => void;
 }
 
@@ -348,7 +299,7 @@ class GlobeView {
   private readonly resizeObserver: ResizeObserver;
 
   private countryLines: THREE.LineSegments | null = null;
-  private features: CountryFeature[] | null = null;
+  private data: EarthData | null = null;
   private arcLine: THREE.Line | null = null;
   private arcStartTime = 0;
   private arcTotal = 0;
@@ -357,6 +308,7 @@ class GlobeView {
   private fly: FlyState | null = null;
   private autoRotate: boolean;
   private lastTime = 0;
+  private lastRender = 0;
   private raf = 0;
 
   private cameraLat = DEFAULT_LAT;
@@ -367,6 +319,7 @@ class GlobeView {
   private targetRadius = DEFAULT_RADIUS;
 
   private drag: { pointerId: number; x: number; y: number } | null = null;
+  private resumeTimer = 0;
   private downX = 0;
   private downY = 0;
 
@@ -416,7 +369,7 @@ class GlobeView {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
 
-    this.start();
+    if (!options.interactive) this.start();
   }
 
   setAutoRotate(value: boolean): void {
@@ -426,8 +379,8 @@ class GlobeView {
   /** 页面主题切换后刷新地球配色。 */
   applyTheme(): void {
     const colors = palette();
-    if (this.features) {
-      this.setEarthTexture(this.features);
+    if (this.data) {
+      this.setEarthTexture(this.data);
     } else {
       (this.sphere.material as THREE.MeshBasicMaterial).color.setHex(colors.sphere);
     }
@@ -437,28 +390,19 @@ class GlobeView {
     if (this.lastMarkers.length > 0) this.setMarkers(this.lastMarkers);
   }
 
-  /** 国家边界线（数据加载完成后调用）。 */
-  setCountryLines(positions: Float32Array): void {
-    if (this.countryLines) {
-      this.group.remove(this.countryLines);
-      this.countryLines.geometry.dispose();
-      (this.countryLines.material as THREE.Material).dispose();
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  setEarth(data: EarthData): void {
+    this.data = data;
+    this.setEarthTexture(data);
     this.countryLines = new THREE.LineSegments(
-      geometry,
+      data.borders,
       new THREE.LineBasicMaterial({ color: palette().country, transparent: true, opacity: 0.8 }),
     );
     this.group.add(this.countryLines);
   }
 
-  /** 用等距圆柱贴图绘制海洋 / 大陆 / 国界，让陆地更清晰。 */
-  setEarthTexture(features: CountryFeature[]): void {
-    this.features = features;
+  private setEarthTexture(data: EarthData): void {
     const material = this.sphere.material as THREE.MeshBasicMaterial;
-    material.map?.dispose();
-    material.map = buildEarthTexture(features);
+    material.map = earthTexture(data);
     material.color.setHex(0xffffff);
     material.needsUpdate = true;
   }
@@ -589,6 +533,7 @@ class GlobeView {
 
   start(): void {
     if (this.raf) return;
+    this.resize();
     this.lastTime = performance.now();
     this.raf = requestAnimationFrame(this.tick);
   }
@@ -601,7 +546,8 @@ class GlobeView {
   /** 关闭时复位交互状态，避免上一次未完成的镜头飞行锁住拖拽。 */
   reset(): void {
     this.fly = null;
-    this.drag = null;
+    this.releaseDrag();
+    window.clearTimeout(this.resumeTimer);
     this.autoRotate = this.options.autoRotate;
     this.targetLat = this.cameraLat;
     this.targetLng = this.cameraLng;
@@ -625,6 +571,8 @@ class GlobeView {
 
   private tick = (now: number): void => {
     this.raf = requestAnimationFrame(this.tick);
+    if (!this.options.interactive && now - this.lastRender < 1000 / 30 - 1) return;
+    this.lastRender = now;
     const dt = Math.min((now - this.lastTime) / 1000, 0.05);
     this.lastTime = now;
 
@@ -671,11 +619,23 @@ class GlobeView {
     }
   }
 
+  private interruptFlight(): void {
+    this.options.onInteract?.();
+    if (this.fly) {
+      this.targetLat = this.cameraLat;
+      this.targetLng = this.cameraLng;
+      this.targetRadius = this.cameraRadius;
+      this.fly = null;
+    }
+    this.clearArc();
+  }
+
   private onPointerDown = (event: PointerEvent): void => {
+    if (this.drag || !this.raf || event.button !== 0) return;
+    window.clearTimeout(this.resumeTimer);
+    this.interruptFlight();
     this.downX = event.clientX;
     this.downY = event.clientY;
-    // 用户一上手就接管镜头，不必等飞行结束
-    this.fly = null;
     this.drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     // 在 window 上监听移动，避免拖出画布后丢失事件
     window.addEventListener('pointermove', this.onPointerMove);
@@ -685,7 +645,7 @@ class GlobeView {
 
   private onPointerMove = (event: PointerEvent): void => {
     const drag = this.drag;
-    if (!drag) return;
+    if (drag?.pointerId !== event.pointerId) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     drag.x = event.clientX;
@@ -698,22 +658,21 @@ class GlobeView {
     this.autoRotate = false;
   };
 
-  private onPointerUp = (event: PointerEvent): void => {
+  private releaseDrag(): void {
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
-    const drag = this.drag;
     this.drag = null;
-    if (!drag) return;
+  }
+
+  private onPointerUp = (event: PointerEvent): void => {
+    if (this.drag?.pointerId !== event.pointerId) return;
+    this.releaseDrag();
+    this.resumeTimer = window.setTimeout(() => {
+      if (this.options.autoRotate && !this.drag && !this.fly) this.autoRotate = true;
+    }, 3000);
     const moved = Math.hypot(event.clientX - this.downX, event.clientY - this.downY);
-    if (moved > 6) {
-      this.autoRotate = false;
-      // 松手 3 秒后恢复自转
-      window.setTimeout(() => {
-        if (this.options.autoRotate && !this.drag && !this.fly) this.autoRotate = true;
-      }, 3000);
-      return;
-    }
+    if (event.type === 'pointercancel' || moved > 6) return;
     if (!this.options.interactive || !this.options.onPick) return;
 
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -734,6 +693,8 @@ class GlobeView {
 
   private onWheel = (event: WheelEvent): void => {
     event.preventDefault();
+    if (!this.raf) return;
+    this.interruptFlight();
     const factor = Math.exp(event.deltaY * 0.0012);
     this.targetRadius = THREE.MathUtils.clamp(this.targetRadius * factor, MIN_DISTANCE, MAX_DISTANCE);
   };
@@ -741,21 +702,23 @@ class GlobeView {
 
 /* ── 数据加载 ─────────────────────────────────────────── */
 
-let countriesPromise: Promise<CountryFeature[]> | null = null;
+let countriesPromise: Promise<EarthData> | null = null;
 
-export function loadCountries(): Promise<CountryFeature[]> {
+function loadCountries(): Promise<EarthData> {
   countriesPromise ??= fetch(`${import.meta.env.BASE_URL}data/countries.geojson`)
     .then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json() as Promise<{ features: CountryFeature[] }>;
     })
-    .then((geo) =>
-      geo.features.map((feature) => {
-        const city = cityByNum(feature.id);
-        if (city) feature.properties.iso2 = city.iso2;
-        return feature;
-      }),
-    )
+    .then(({ features }) => {
+      const regions = features.map(feature => {
+        const city = mapCity(feature.id, feature.properties.name);
+        return { feature, city, polygons: polygonsOf(feature).map(polygon => polygon.map(unwrapRing)) };
+      });
+      const borders = new THREE.BufferGeometry();
+      borders.setAttribute('position', new THREE.BufferAttribute(buildCountryLines(features, COUNTRY_LINE_RADIUS), 3));
+      return { regions, borders, textures: new Map<string, THREE.CanvasTexture>() };
+    })
     .catch((error: unknown) => {
       // 失败后清空缓存，允许下次打开地球时重试
       countriesPromise = null;
@@ -764,27 +727,32 @@ export function loadCountries(): Promise<CountryFeature[]> {
   return countriesPromise;
 }
 
-function countryNameOf(feature: CountryFeature): string {
-  const city = cityByNum(feature.id);
-  return city?.country ?? feature.properties.name ?? '未知地区';
-}
-
 /* ── 主地球 ───────────────────────────────────────────── */
 
 export class WorldGlobe {
   private readonly view: GlobeView;
   private readonly el: GlobeElements;
   private readonly onPick: (city: City) => void;
-  private prepared: { feature: CountryFeature; polygons: number[][][][] }[] = [];
+  private prepared: Region[] = [];
   private loaded = false;
   private loadPromise: Promise<void> | null = null;
   private lastShown: City | null = null;
 
-  constructor(elements: GlobeElements, onPick: (city: City) => void) {
+  constructor(elements: GlobeElements, onPick: (city: City) => void, onInteract: () => void) {
     this.el = elements;
     this.onPick = onPick;
     this.view = new GlobeView(elements.stage, {
       interactive: true,
+      onInteract: () => {
+        onInteract();
+        if (this.lastShown) {
+          this.lastShown = null;
+          this.el.card.hidden = true;
+          this.el.hint.textContent = '拖动旋转 · 点击国家选择时间';
+          this.view.clearMarkers();
+          this.view.setAutoRotate(true);
+        }
+      },
       autoRotate: true,
       rotateSpeed: 0.35,
       onPick: (lat, lng) => this.handlePick(lat, lng),
@@ -793,13 +761,9 @@ export class WorldGlobe {
 
   private async load(): Promise<void> {
     if (this.loaded) return;
-    this.loadPromise ??= loadCountries().then((features) => {
-      this.prepared = features.map((feature) => ({
-        feature,
-        polygons: extractPolygons(feature.geometry as GeoGeometry | null),
-      }));
-      this.view.setCountryLines(buildCountryLines(features, COUNTRY_LINE_RADIUS));
-      this.view.setEarthTexture(features);
+    this.loadPromise ??= loadCountries().then(data => {
+      this.prepared = data.regions;
+      this.view.setEarth(data);
       this.loaded = true;
     });
     try {
@@ -811,12 +775,12 @@ export class WorldGlobe {
     }
   }
 
-  async open(options: { from?: City | null; target?: City } = {}): Promise<void> {
+  async open(options: { from?: City | null; target?: City }, signal: AbortSignal): Promise<void> {
+    await this.load();
+    if (signal.aborted) return;
     this.view.start();
     this.view.setAutoRotate(true);
     this.el.hint.textContent = '拖动旋转 · 点击国家选择时间';
-    await this.load();
-
     const from = options.from ?? null;
     if (options.target) {
       this.view.lookAtLatLng(from?.lat ?? DEFAULT_LAT, from?.lng ?? DEFAULT_LNG, 2.6, 0);
@@ -829,7 +793,7 @@ export class WorldGlobe {
   flyTo(city: City, from: City | null): void {
     this.showCard(city);
     this.el.hint.textContent = `正飞往 ${city.capital}`;
-    if (from && from.iso2 !== city.iso2) this.view.setArc(from, city);
+    if (from && !sameCity(from, city)) this.view.setArc(from, city);
     else this.view.clearArc();
 
     const markers: MarkerSpec[] = [{ lat: city.lat, lng: city.lng, kind: 'target' }];
@@ -849,6 +813,7 @@ export class WorldGlobe {
   }
 
   close(): void {
+    this.lastShown = null;
     this.view.stop();
     this.view.reset();
   }
@@ -858,6 +823,7 @@ export class WorldGlobe {
     if (this.lastShown) {
       const snap = snapshot(this.lastShown.tz);
       this.el.cardTime.textContent = `当地时间 ${snap.hhmm}`;
+      this.el.cardMeta.textContent = `${snap.date} ${snap.weekday} · ${snap.offset}`;
     }
     // 多城市列表里的时间也每秒刷新
     if (!this.el.list.hidden) {
@@ -872,18 +838,16 @@ export class WorldGlobe {
   private handlePick(lat: number, lng: number): void {
     if (!this.loaded) return;
     for (const entry of this.prepared) {
-      // 南极洲没有常驻时区，点击时不当作未收录国家处理
-      if (String(entry.feature.id) === '010' || entry.feature.properties.name === 'Antarctica') continue;
       for (const polygon of entry.polygons) {
         if (pointInPolygon(lng, lat, polygon)) {
-          const cities = citiesByIso(entry.feature.properties.iso2);
+          const city = entry.city;
+          const cities = citiesByIso(city?.iso2);
           if (cities.length > 1) {
             this.showCityList(cities);
             return;
           }
-          const city = cityByNum(entry.feature.id);
           if (!city) {
-            this.showUnknown(countryNameOf(entry.feature));
+            this.showUnknown(entry.feature.properties.name ?? '未知地区');
             return;
           }
           this.onPick(city);
@@ -911,7 +875,7 @@ export class WorldGlobe {
     this.el.cardTime.hidden = false;
     this.el.cardMeta.hidden = false;
     this.el.cardCountry.textContent = city.country;
-    this.el.cardCapital.textContent = `首都 · ${city.capital}`;
+    this.el.cardCapital.textContent = city.capital;
     this.el.cardTime.textContent = `当地时间 ${snap.hhmm}`;
     this.el.cardMeta.textContent = `${snap.date} ${snap.weekday} · ${snap.offset}`;
     this.el.cardNote.hidden = true;
@@ -947,6 +911,7 @@ export class WorldGlobe {
   }
 
   private showUnknown(name: string): void {
+    this.lastShown = null;
     this.el.card.hidden = false;
     this.el.list.hidden = true;
     this.el.cardTime.hidden = false;
@@ -977,10 +942,7 @@ export function createMiniGlobe(container: HTMLElement): MiniGlobeHandle {
   view.lookAtLatLng(DEFAULT_LAT, DEFAULT_LNG, 2.4, 0);
 
   void loadCountries()
-    .then((features) => {
-      view.setCountryLines(buildCountryLines(features, COUNTRY_LINE_RADIUS));
-      view.setEarthTexture(features);
-    })
+    .then(data => view.setEarth(data))
     .catch((error: unknown) => {
       console.error('mini globe 数据加载失败', error);
     });

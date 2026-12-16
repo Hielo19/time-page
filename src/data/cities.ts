@@ -2,8 +2,7 @@
  * 时序 CHRONO 内置数据。
  *
  * - CAPITALS：国家 / 首都 / IANA 时区 / 经纬度（地球弧线与取景用）
- * - FEATURED_ISO2：首屏「大国首都」板块展示的国家
- * - TZ_TO_ISO：浏览器时区 → 国家代码，用于识别「所在国家」
+ * - 本地时区直接匹配城市，无法匹配时仍保留系统时间。
  */
 
 export interface City {
@@ -12,7 +11,7 @@ export interface City {
   /** ISO 3166-1 alpha-2，例如 CN */
   iso2: string;
   /** ISO 3166-1 numeric，用于匹配 world-atlas 国家几何的 feature.id */
-  num: string;
+  num?: string;
   /** 中文国家名 */
   country: string;
   /** 中文城市名（首都或普通城市） */
@@ -26,6 +25,66 @@ export interface City {
 }
 
 export const CAPITALS: City[] = [
+  // 其余地图区域的代表地点。时区及参考坐标取自 IANA tzdb zone.tab。
+  { iso2: 'EH', num: '732', country: '西撒哈拉', capital: '阿尤恩', tz: 'Africa/El_Aaiun', isCapital: false, lat: 27.15, lng: -13.2 },
+  { iso2: 'SO', num: '706', country: '索马里', capital: '摩加迪沙', tz: 'Africa/Mogadishu', lat: 2.0667, lng: 45.3667 },
+  { iso2: 'TD', num: '148', country: '乍得', capital: '恩贾梅纳', tz: 'Africa/Ndjamena', lat: 12.1167, lng: 15.05 },
+  { iso2: 'HT', num: '332', country: '海地', capital: '太子港', tz: 'America/Port-au-Prince', lat: 18.5333, lng: -72.3333 },
+  { iso2: 'BS', num: '044', country: '巴哈马', capital: '拿骚', tz: 'America/Nassau', lat: 25.0833, lng: -77.35 },
+  { iso2: 'FK', num: '238', country: '福克兰群岛', capital: '斯坦利', tz: 'Atlantic/Stanley', isCapital: false, lat: -51.7, lng: -57.85 },
+  { iso2: 'GL', num: '304', country: '格陵兰', capital: '努克', tz: 'America/Nuuk', isCapital: false, lat: 64.1833, lng: -51.7333 },
+  { iso2: 'TF', num: '260', country: '法属南部领地', capital: '法兰西港', tz: 'Indian/Kerguelen', isCapital: false, lat: -49.3528, lng: 70.2175 },
+  { iso2: 'TL', num: '626', country: '东帝汶', capital: '帝力', tz: 'Asia/Dili', lat: -8.55, lng: 125.5833 },
+  { iso2: 'LS', num: '426', country: '莱索托', capital: '马塞卢', tz: 'Africa/Maseru', lat: -29.4667, lng: 27.5 },
+  { iso2: 'NI', num: '558', country: '尼加拉瓜', capital: '马那瓜', tz: 'America/Managua', lat: 12.15, lng: -86.2833 },
+  { iso2: 'HN', num: '340', country: '洪都拉斯', capital: '特古西加尔巴', tz: 'America/Tegucigalpa', lat: 14.1, lng: -87.2167 },
+  { iso2: 'SV', num: '222', country: '萨尔瓦多', capital: '圣萨尔瓦多', tz: 'America/El_Salvador', lat: 13.7, lng: -89.2 },
+  { iso2: 'BZ', num: '084', country: '伯利兹', capital: '贝尔莫潘', tz: 'America/Belize', lat: 17.25, lng: -88.77 },
+  { iso2: 'GY', num: '328', country: '圭亚那', capital: '乔治敦', tz: 'America/Guyana', lat: 6.8, lng: -58.1667 },
+  { iso2: 'SR', num: '740', country: '苏里南', capital: '帕拉马里博', tz: 'America/Paramaribo', lat: 5.8333, lng: -55.1667 },
+  { iso2: 'JM', num: '388', country: '牙买加', capital: '金斯敦', tz: 'America/Jamaica', lat: 17.9681, lng: -76.7933 },
+  { iso2: 'BW', num: '072', country: '博茨瓦纳', capital: '哈博罗内', tz: 'Africa/Gaborone', lat: -24.65, lng: 25.9167 },
+  { iso2: 'NA', num: '516', country: '纳米比亚', capital: '温得和克', tz: 'Africa/Windhoek', lat: -22.5667, lng: 17.1 },
+  { iso2: 'ML', num: '466', country: '马里', capital: '巴马科', tz: 'Africa/Bamako', lat: 12.65, lng: -8 },
+  { iso2: 'MR', num: '478', country: '毛里塔尼亚', capital: '努瓦克肖特', tz: 'Africa/Nouakchott', lat: 18.1, lng: -15.95 },
+  { iso2: 'BJ', num: '204', country: '贝宁', capital: '波多诺伏', tz: 'Africa/Porto-Novo', lat: 6.4833, lng: 2.6167 },
+  { iso2: 'NE', num: '562', country: '尼日尔', capital: '尼亚美', tz: 'Africa/Niamey', lat: 13.5167, lng: 2.1167 },
+  { iso2: 'TG', num: '768', country: '多哥', capital: '洛美', tz: 'Africa/Lome', lat: 6.1333, lng: 1.2167 },
+  { iso2: 'GN', num: '324', country: '几内亚', capital: '科纳克里', tz: 'Africa/Conakry', lat: 9.5167, lng: -13.7167 },
+  { iso2: 'GW', num: '624', country: '几内亚比绍', capital: '比绍', tz: 'Africa/Bissau', lat: 11.85, lng: -15.5833 },
+  { iso2: 'LR', num: '430', country: '利比里亚', capital: '蒙罗维亚', tz: 'Africa/Monrovia', lat: 6.3, lng: -10.7833 },
+  { iso2: 'SL', num: '694', country: '塞拉利昂', capital: '弗里敦', tz: 'Africa/Freetown', lat: 8.5, lng: -13.25 },
+  { iso2: 'BF', num: '854', country: '布基纳法索', capital: '瓦加杜古', tz: 'Africa/Ouagadougou', lat: 12.3667, lng: -1.5167 },
+  { iso2: 'CF', num: '140', country: '中非共和国', capital: '班吉', tz: 'Africa/Bangui', lat: 4.3667, lng: 18.5833 },
+  { iso2: 'CG', num: '178', country: '刚果（布）', capital: '布拉柴维尔', tz: 'Africa/Brazzaville', lat: -4.2667, lng: 15.2833 },
+  { iso2: 'GA', num: '266', country: '加蓬', capital: '利伯维尔', tz: 'Africa/Libreville', lat: 0.3833, lng: 9.45 },
+  { iso2: 'GQ', num: '226', country: '赤道几内亚', capital: '马拉博', tz: 'Africa/Malabo', isCapital: false, lat: 3.75, lng: 8.7833 },
+  { iso2: 'ZM', num: '894', country: '赞比亚', capital: '卢萨卡', tz: 'Africa/Lusaka', lat: -15.4167, lng: 28.2833 },
+  { iso2: 'MW', num: '454', country: '马拉维', capital: '利隆圭', tz: 'Africa/Blantyre', lat: -13.96, lng: 33.77 },
+  { iso2: 'SZ', num: '748', country: '斯威士兰', capital: '姆巴巴内', tz: 'Africa/Mbabane', lat: -26.3, lng: 31.1 },
+  { iso2: 'BI', num: '108', country: '布隆迪', capital: '基特加', tz: 'Africa/Bujumbura', lat: -3.43, lng: 29.93 },
+  { iso2: 'MG', num: '450', country: '马达加斯加', capital: '塔那那利佛', tz: 'Indian/Antananarivo', lat: -18.9167, lng: 47.5167 },
+  { iso2: 'PS', num: '275', country: '巴勒斯坦', capital: '拉姆安拉', tz: 'Asia/Hebron', isCapital: false, lat: 31.9, lng: 35.2 },
+  { iso2: 'GM', num: '270', country: '冈比亚', capital: '班珠尔', tz: 'Africa/Banjul', lat: 13.4667, lng: -16.65 },
+  { iso2: 'VU', num: '548', country: '瓦努阿图', capital: '维拉港', tz: 'Pacific/Efate', lat: -17.6667, lng: 168.4167 },
+  { iso2: 'BT', num: '064', country: '不丹', capital: '廷布', tz: 'Asia/Thimphu', lat: 27.4667, lng: 89.65 },
+  { iso2: 'MD', num: '498', country: '摩尔多瓦', capital: '基希讷乌', tz: 'Europe/Chisinau', lat: 47, lng: 28.8333 },
+  { iso2: 'NC', num: '540', country: '新喀里多尼亚', capital: '努美阿', tz: 'Pacific/Noumea', isCapital: false, lat: -22.2667, lng: 166.45 },
+  { iso2: 'SB', num: '090', country: '所罗门群岛', capital: '霍尼亚拉', tz: 'Pacific/Guadalcanal', lat: -9.5333, lng: 160.2 },
+  { iso2: 'TW', num: '158', country: '中国台湾', capital: '台北', tz: 'Asia/Taipei', isCapital: false, lat: 25.05, lng: 121.5 },
+  { iso2: 'BN', num: '096', country: '文莱', capital: '斯里巴加湾市', tz: 'Asia/Brunei', lat: 4.9333, lng: 114.9167 },
+  { iso2: 'ER', num: '232', country: '厄立特里亚', capital: '阿斯马拉', tz: 'Africa/Asmara', lat: 15.3333, lng: 38.8833 },
+  { iso2: 'YE', num: '887', country: '也门', capital: '萨那', tz: 'Asia/Aden', lat: 15.35, lng: 44.21 },
+  { iso2: 'AQ', num: '010', country: '南极洲', capital: '麦克默多站', tz: 'Antarctica/McMurdo', isCapital: false, lat: -77.8333, lng: 166.6 },
+  { iso2: 'CY', num: '196', country: '塞浦路斯', capital: '尼科西亚', tz: 'Asia/Nicosia', lat: 35.1667, lng: 33.3667 },
+  { iso2: 'DJ', num: '262', country: '吉布提', capital: '吉布提市', tz: 'Africa/Djibouti', lat: 11.6, lng: 43.15 },
+  { iso2: 'UG', num: '800', country: '乌干达', capital: '坎帕拉', tz: 'Africa/Kampala', lat: 0.3167, lng: 32.4167 },
+  { iso2: 'RW', num: '646', country: '卢旺达', capital: '基加利', tz: 'Africa/Kigali', lat: -1.95, lng: 30.0667 },
+  { iso2: 'ME', num: '499', country: '黑山', capital: '波德戈里察', tz: 'Europe/Podgorica', lat: 42.4333, lng: 19.2667 },
+  { iso2: 'TT', num: '780', country: '特立尼达和多巴哥', capital: '西班牙港', tz: 'America/Port_of_Spain', lat: 10.65, lng: -61.5167 },
+  { iso2: 'SS', num: '728', country: '南苏丹', capital: '朱巴', tz: 'Africa/Juba', lat: 4.85, lng: 31.6167 },
+  { iso2: 'XK', country: '科索沃地区', capital: '普里什蒂纳', tz: 'Europe/Belgrade', isCapital: false, lat: 42.66, lng: 21.16 },
+
   // ── 东亚 ──────────────────────────────────────────────
   { iso2: 'CN', num: '156', country: '中国', capital: '北京', tz: 'Asia/Shanghai', lat: 39.9042, lng: 116.4074 },
   { iso2: 'JP', num: '392', country: '日本', capital: '东京', tz: 'Asia/Tokyo', lat: 35.6762, lng: 139.6503 },
@@ -165,9 +224,10 @@ export const CAPITALS: City[] = [
 
 /**
  * 多时区国家的额外城市（非首都）。
- * 第一版先覆盖美国的主要时区城市，后续可扩展俄罗斯、澳大利亚等。
  */
 export const EXTRA_CITIES: City[] = [
+  { id: 'cy-famagusta', iso2: 'CY', num: '196', country: '塞浦路斯', capital: '法马古斯塔', tz: 'Asia/Famagusta', isCapital: false, lat: 35.1167, lng: 33.95 },
+  { id: 'so-hargeisa', iso2: 'SO', num: '706', country: '索马里', capital: '哈尔格萨', tz: 'Africa/Mogadishu', isCapital: false, lat: 9.56, lng: 44.06 },
   // ── 美国 ──────────────────────────────────────────────
   { id: 'us-new-york', iso2: 'US', num: '840', country: '美国', capital: '纽约', tz: 'America/New_York', isCapital: false, lat: 40.7128, lng: -74.006 },
   { id: 'us-chicago', iso2: 'US', num: '840', country: '美国', capital: '芝加哥', tz: 'America/Chicago', isCapital: false, lat: 41.8781, lng: -87.6298 },
@@ -226,145 +286,6 @@ export const EXTRA_CITIES: City[] = [
 /** 全部城市：首都在前，额外城市在后（同一国家首都排第一）。 */
 export const CITIES: City[] = [...CAPITALS, ...EXTRA_CITIES];
 
-/** IANA 时区 → ISO2。用于把浏览器时区换算成「所在国家」。 */
-export const TZ_TO_ISO: Record<string, string> = {
-  // 东亚
-  'Asia/Shanghai': 'CN', 'Asia/Chongqing': 'CN', 'Asia/Harbin': 'CN', 'Asia/Urumqi': 'CN', 'Asia/Kashgar': 'CN',
-  'Asia/Hong_Kong': 'HK', 'Asia/Macau': 'MO',
-  'Asia/Tokyo': 'JP', 'Asia/Seoul': 'KR', 'Asia/Pyongyang': 'KP',
-  'Asia/Ulaanbaatar': 'MN', 'Asia/Choibalsan': 'MN', 'Asia/Hovd': 'MN',
-  // 东南亚 / 南亚
-  'Asia/Singapore': 'SG',
-  'Asia/Bangkok': 'TH',
-  'Asia/Ho_Chi_Minh': 'VN', 'Asia/Saigon': 'VN',
-  'Asia/Phnom_Penh': 'KH',
-  'Asia/Vientiane': 'LA',
-  'Asia/Yangon': 'MM', 'Asia/Rangoon': 'MM',
-  'Asia/Kuala_Lumpur': 'MY', 'Asia/Kuching': 'MY',
-  'Asia/Jakarta': 'ID', 'Asia/Pontianak': 'ID', 'Asia/Makassar': 'ID', 'Asia/Jayapura': 'ID',
-  'Asia/Manila': 'PH',
-  'Asia/Kolkata': 'IN', 'Asia/Calcutta': 'IN',
-  'Asia/Karachi': 'PK',
-  'Asia/Dhaka': 'BD',
-  'Asia/Colombo': 'LK',
-  'Asia/Kathmandu': 'NP',
-  // 中亚 / 西亚
-  'Asia/Almaty': 'KZ', 'Asia/Qostanay': 'KZ',
-  'Asia/Tashkent': 'UZ',
-  'Asia/Bishkek': 'KG',
-  'Asia/Dushanbe': 'TJ',
-  'Asia/Ashgabat': 'TM',
-  'Asia/Kabul': 'AF',
-  'Asia/Tehran': 'IR',
-  'Asia/Baghdad': 'IQ',
-  'Asia/Riyadh': 'SA',
-  'Asia/Dubai': 'AE',
-  'Asia/Qatar': 'QA',
-  'Asia/Kuwait': 'KW',
-  'Asia/Bahrain': 'BH',
-  'Asia/Muscat': 'OM',
-  'Asia/Amman': 'JO',
-  'Asia/Beirut': 'LB',
-  'Asia/Damascus': 'SY',
-  'Asia/Jerusalem': 'IL', 'Asia/Tel_Aviv': 'IL',
-  'Europe/Istanbul': 'TR',
-  'Asia/Baku': 'AZ',
-  'Asia/Tbilisi': 'GE',
-  'Asia/Yerevan': 'AM',
-  // 欧洲
-  'Europe/London': 'GB', 'Europe/Guernsey': 'GB', 'Europe/Isle_of_Man': 'GB', 'Europe/Jersey': 'GB',
-  'Europe/Dublin': 'IE',
-  'Europe/Lisbon': 'PT', 'Atlantic/Azores': 'PT', 'Atlantic/Madeira': 'PT',
-  'Europe/Madrid': 'ES', 'Africa/Ceuta': 'ES', 'Atlantic/Canary': 'ES',
-  'Europe/Paris': 'FR',
-  'Europe/Brussels': 'BE',
-  'Europe/Amsterdam': 'NL',
-  'Europe/Luxembourg': 'LU',
-  'Europe/Berlin': 'DE',
-  'Europe/Zurich': 'CH',
-  'Europe/Vienna': 'AT',
-  'Europe/Rome': 'IT',
-  'Europe/Athens': 'GR',
-  'Europe/Helsinki': 'FI',
-  'Europe/Stockholm': 'SE',
-  'Europe/Oslo': 'NO',
-  'Europe/Copenhagen': 'DK',
-  'Europe/Warsaw': 'PL',
-  'Europe/Prague': 'CZ',
-  'Europe/Bratislava': 'SK',
-  'Europe/Budapest': 'HU',
-  'Europe/Bucharest': 'RO',
-  'Europe/Sofia': 'BG',
-  'Europe/Belgrade': 'RS',
-  'Europe/Zagreb': 'HR',
-  'Europe/Ljubljana': 'SI',
-  'Europe/Sarajevo': 'BA',
-  'Europe/Tirane': 'AL',
-  'Europe/Skopje': 'MK',
-  'Europe/Kyiv': 'UA', 'Europe/Kiev': 'UA',
-  'Europe/Minsk': 'BY',
-  'Europe/Riga': 'LV',
-  'Europe/Vilnius': 'LT',
-  'Europe/Tallinn': 'EE',
-  'Europe/Moscow': 'RU', 'Europe/Kaliningrad': 'RU', 'Europe/Samara': 'RU',
-  'Asia/Yekaterinburg': 'RU', 'Asia/Omsk': 'RU', 'Asia/Novosibirsk': 'RU', 'Asia/Krasnoyarsk': 'RU',
-  'Asia/Irkutsk': 'RU', 'Asia/Yakutsk': 'RU', 'Asia/Vladivostok': 'RU', 'Asia/Magadan': 'RU',
-  'Asia/Sakhalin': 'RU', 'Asia/Kamchatka': 'RU',
-  'Atlantic/Reykjavik': 'IS',
-  // 非洲
-  'Africa/Cairo': 'EG',
-  'Africa/Tripoli': 'LY',
-  'Africa/Tunis': 'TN',
-  'Africa/Algiers': 'DZ',
-  'Africa/Casablanca': 'MA', 'Africa/El_Aaiun': 'MA',
-  'Africa/Dakar': 'SN',
-  'Africa/Abidjan': 'CI',
-  'Africa/Accra': 'GH',
-  'Africa/Lagos': 'NG',
-  'Africa/Douala': 'CM',
-  'Africa/Kinshasa': 'CD',
-  'Africa/Luanda': 'AO',
-  'Africa/Johannesburg': 'ZA',
-  'Africa/Nairobi': 'KE',
-  'Africa/Addis_Ababa': 'ET',
-  'Africa/Dar_es_Salaam': 'TZ',
-  'Africa/Khartoum': 'SD',
-  'Africa/Maputo': 'MZ',
-  'Africa/Harare': 'ZW',
-  // 美洲
-  'America/New_York': 'US', 'America/Detroit': 'US', 'America/Chicago': 'US', 'America/Denver': 'US',
-  'America/Los_Angeles': 'US', 'America/Anchorage': 'US', 'Pacific/Honolulu': 'US', 'America/Phoenix': 'US',
-  'America/Indiana/Indianapolis': 'US',
-  'America/Toronto': 'CA', 'America/Vancouver': 'CA', 'America/Edmonton': 'CA', 'America/Winnipeg': 'CA',
-  'America/Halifax': 'CA', 'America/St_Johns': 'CA', 'America/Regina': 'CA',
-  'America/Mexico_City': 'MX', 'America/Tijuana': 'MX', 'America/Cancun': 'MX',
-  'America/Havana': 'CU',
-  'America/Santo_Domingo': 'DO',
-  'America/Puerto_Rico': 'PR',
-  'America/Bogota': 'CO',
-  'America/Lima': 'PE',
-  'America/Caracas': 'VE',
-  'America/Guayaquil': 'EC',
-  'America/La_Paz': 'BO',
-  'America/Santiago': 'CL',
-  'America/Asuncion': 'PY',
-  'America/Montevideo': 'UY',
-  'America/Argentina/Buenos_Aires': 'AR',
-  'America/Sao_Paulo': 'BR', 'America/Manaus': 'BR', 'America/Fortaleza': 'BR', 'America/Recife': 'BR', 'America/Bahia': 'BR',
-  'America/Costa_Rica': 'CR',
-  'America/Guatemala': 'GT',
-  'America/Panama': 'PA',
-  // 大洋洲
-  'Australia/Sydney': 'AU', 'Australia/Melbourne': 'AU', 'Australia/Brisbane': 'AU', 'Australia/Adelaide': 'AU',
-  'Australia/Darwin': 'AU', 'Australia/Perth': 'AU', 'Australia/Hobart': 'AU',
-  'Pacific/Auckland': 'NZ',
-  'Pacific/Fiji': 'FJ',
-  'Pacific/Port_Moresby': 'PG',
-  'Pacific/Tahiti': 'PF',
-  'Pacific/Easter': 'CL',
-  'Pacific/Chatham': 'NZ',
-};
-
 const byIso = new Map(CAPITALS.map((city) => [city.iso2, city]));
 const byNum = new Map(CAPITALS.map((city) => [city.num, city]));
 
@@ -378,6 +299,14 @@ export function cityByIso(iso2: string | null | undefined): City | undefined {
 export function cityByNum(num: string | number | null | undefined): City | undefined {
   if (num === null || num === undefined || num === '') return undefined;
   return byNum.get(String(num).padStart(3, '0'));
+}
+
+/** world-atlas 有三个没有数字编号的区域，按原始名称关联代表地点。 */
+export function mapCity(num?: string | number, name?: string): City | undefined {
+  if (name === 'N. Cyprus') return EXTRA_CITIES.find(city => city.id === 'cy-famagusta');
+  if (name === 'Somaliland') return EXTRA_CITIES.find(city => city.id === 'so-hargeisa');
+  if (name === 'Kosovo') return cityByIso('XK');
+  return cityByNum(num);
 }
 
 const byIsoAll = new Map<string, City[]>();
@@ -398,15 +327,39 @@ export function cityKey(city: City): string {
   return city.id ?? city.iso2;
 }
 
-/**
- * 浏览器语言里推断地区代码（如 zh-CN → CN），作为时区映射的兜底。
- * 例如蒙古语浏览器无法从时区确认国家时，用语言地区兜底。
- */
-export function guessRegionFromLanguage(): string | null {
-  const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
-  for (const lang of langs) {
-    const match = /^[a-z]{2,3}[-_]([A-Za-z]{2})\b/.exec(lang);
-    if (match?.[1]) return match[1].toUpperCase();
-  }
-  return null;
+/** 同一时区可能有多座城市。优先使用时区对应的代表城市（如纽约、悉尼）。 */
+export function cityForTimeZone(tz: string): City | undefined {
+  const match = (zone: string) => {
+    const name = zone.split('/').at(-1)?.toLowerCase().replaceAll('_', '-');
+    return EXTRA_CITIES.find(city => city.tz === zone && city.id?.slice(3) === name)
+      ?? CAPITALS.find(city => city.tz === zone && city.iso2 !== 'XK')
+      ?? EXTRA_CITIES.find(city => city.tz === zone);
+  };
+  const exact = match(tz);
+  if (exact) return exact;
+  // 部分浏览器仍返回旧的 IANA 名称，如 Asia/Calcutta。
+  const aliases: Record<string, string> = {
+    'America/Godthab': 'America/Nuuk', 'Africa/Asmera': 'Africa/Asmara',
+    'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Katmandu': 'Asia/Kathmandu',
+    'Europe/Kiev': 'Europe/Kyiv', 'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+    'Asia/Rangoon': 'Asia/Yangon', 'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+    'Asia/Chongqing': 'Asia/Shanghai', 'Asia/Harbin': 'Asia/Shanghai',
+  };
+  return match(aliases[tz] ?? '');
+}
+
+export function cityFromSearch(search: string): City | undefined {
+  const key = new URLSearchParams(search).get('city')?.trim().toLowerCase();
+  return CITIES.find(city => cityKey(city).toLowerCase() === key);
+}
+
+export function cityUrl(href: string, selected?: City): URL {
+  const url = new URL(href);
+  if (selected) url.searchParams.set('city', cityKey(selected).toLowerCase());
+  else url.searchParams.delete('city');
+  return url;
+}
+
+export function sameCity(a: City, b: City): boolean {
+  return cityKey(a) === cityKey(b);
 }

@@ -1,7 +1,7 @@
 import './style.css';
-import { offsetMinutes, snapshot, solarTimes, startClock } from './clock';
+import { isDaylight, offsetMinutes, snapshot, solarTimes, startClock } from './clock';
 import type { ClockSnapshot } from './clock';
-import { CAPITALS, CITIES, TZ_TO_ISO, cityByIso, cityKey, guessRegionFromLanguage } from './data/cities';
+import { CAPITALS, CITIES, cityForTimeZone, cityFromSearch, cityKey, cityUrl, sameCity } from './data/cities';
 import type { City } from './data/cities';
 import type { MiniGlobeHandle, WorldGlobe } from './globe';
 
@@ -49,31 +49,18 @@ const dom = {
   focusDate: byId('focus-date'),
 };
 
-const delay = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
-
 /* ── 本地时区与当前显示城市 ───────────────────────────── */
 
 const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-const isoFromTz = TZ_TO_ISO[localTz];
-const isoFromLang = guessRegionFromLanguage();
-const localCity: City | undefined =
-  (isoFromTz ? cityByIso(isoFromTz) : undefined) ?? (isoFromLang ? cityByIso(isoFromLang) : undefined);
-
-function readCityFromUrl(): City | undefined {
-  const raw = new URLSearchParams(window.location.search).get('city');
-  if (!raw) return undefined;
-  const key = raw.trim().toLowerCase();
-  const byKey = CITIES.find((city) => cityKey(city).toLowerCase() === key);
-  if (byKey) return byKey;
-  return CAPITALS.find((city) => city.iso2.toLowerCase() === key);
-}
-
-let currentCity: City | undefined = readCityFromUrl() ?? localCity;
+const localCity = cityForTimeZone(localTz);
+// 显式选择独立于本地时区，同一时区的不同城市也能保存和分享。
+let selectedCity = cityFromSearch(window.location.search);
+let currentCity = selectedCity ?? localCity;
 let focusOpen = false;
 
 /** 当前显示城市的时区；没有城市时退回本地时区。 */
 function activeTz(): string {
-  return currentCity?.tz ?? localTz;
+  return selectedCity?.tz ?? localTz;
 }
 
 /* ── 时间快照缓存 ─────────────────────────────────────── */
@@ -145,16 +132,13 @@ function positionTileTip(event: PointerEvent): void {
 }
 
 function showTileTip(city: City, event: PointerEvent): void {
-  const solar = solarTimes(city.lat, city.lng, city.tz);
   dom.tileTip.replaceChildren();
   const name = document.createElement('span');
   name.className = 'tile-tip__name';
   name.textContent = `${city.country} · ${city.capital}`;
   const meta = document.createElement('span');
   meta.className = 'tile-tip__meta';
-  meta.textContent = solar
-    ? `日出 ${formatMinutes(solar.sunrise)} · 日落 ${formatMinutes(solar.sunset)}`
-    : '—';
+  meta.textContent = solarText(city);
   dom.tileTip.append(name, meta);
   dom.tileTip.hidden = false;
   positionTileTip(event);
@@ -208,6 +192,7 @@ function pickRandomCities(keep?: City): City[] {
 }
 
 function renderCityTiles(cities: City[]): void {
+  dom.tileTip.hidden = true;
   dom.citiesGrid.replaceChildren();
   tileCity.clear();
   const fragment = document.createDocumentFragment();
@@ -256,17 +241,17 @@ function formatDelta(minutes: number): string {
   return rest === 0 ? `${sign}${hours}h` : `${sign}${hours}:${String(rest).padStart(2, '0')}`;
 }
 
-function formatMinutes(minutes: number): string {
+function formatMinutes(minutes: number | null): string {
+  if (minutes === null) return '—';
   const total = ((Math.round(minutes) % 1440) + 1440) % 1440;
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
 /** hero 副标题里的日出日落（当前显示城市）。 */
-function solarText(city: City | undefined): string {
-  if (!city) return '';
+function solarText(city: City): string {
   const solar = solarTimes(city.lat, city.lng, city.tz);
-  if (!solar) return '';
-  return ` · 日出 ${formatMinutes(solar.sunrise)} · 日落 ${formatMinutes(solar.sunset)}`;
+  if (solar.polar) return solar.polar === 'day' ? '极昼' : '极夜';
+  return `日出 ${formatMinutes(solar.sunrise)} · 日落 ${formatMinutes(solar.sunset)}`;
 }
 
 /** 刷新每个方格的本地时间、昼夜、与当前显示城市的时差、跨日提示。 */
@@ -281,8 +266,7 @@ function updateTiles(): void {
     const timeEl = tile.querySelector<HTMLElement>('.city-tile__time');
     if (timeEl) timeEl.textContent = snap.hhmm;
 
-    const hour = Number(snap.hhmm.slice(0, 2));
-    const isDay = hour >= 6 && hour < 18;
+    const isDay = isDaylight(solarTimes(city.lat, city.lng, city.tz), snap.hhmm);
     const daypart = tile.querySelector<HTMLElement>('.city-tile__daypart');
     if (daypart) {
       daypart.dataset.daypart = isDay ? 'day' : 'night';
@@ -296,7 +280,8 @@ function updateTiles(): void {
 
     const cross = tile.querySelector<HTMLElement>('.city-tile__cross');
     if (cross) {
-      const label = snap.day > current.day ? '明日' : snap.day < current.day ? '昨日' : '';
+      const days = (Date.parse(snap.day) - Date.parse(current.day)) / 86_400_000;
+      const label = ['前日', '昨日', '', '明日', '后日'][days + 2] ?? '';
       cross.textContent = label;
       cross.hidden = label === '';
     }
@@ -306,9 +291,8 @@ function updateTiles(): void {
 /* ── 页面渲染 ─────────────────────────────────────────── */
 
 function heroLabel(): string {
-  if (!currentCity) return '本地时间';
-  if (localCity && currentCity.iso2 === localCity.iso2) return `本地时间 · ${currentCity.country}`;
-  return `${currentCity.country} · ${currentCity.capital}时间`;
+  if (selectedCity) return `${selectedCity.country} · ${selectedCity.capital}时间`;
+  return localCity ? `本地时间 · ${localCity.country}` : '本地时间';
 }
 
 function render(): void {
@@ -319,29 +303,25 @@ function render(): void {
   dom.heroSeconds.textContent = `:${snap.seconds}`;
   dom.heroDate.textContent = `${snap.date} ${snap.weekday}`;
   dom.heroLabel.textContent = heroLabel();
-  dom.heroMeta.textContent = `${snap.tz} · ${snap.offset}${solarText(currentCity)}`;
+  dom.heroMeta.textContent = `${snap.tz} · ${snap.offset}${currentCity ? ` · ${solarText(currentCity)}` : ''}`;
 
   updateTiles();
 
+  if (searchOpen && searchMinute !== Math.floor(Date.now() / 60000)) refreshSearchTimes();
   if (focusOpen) renderFocus();
-  globe?.refreshTime();
+  if (globeOpen) globe?.refreshTime();
 }
 
-/** 把当前城市写进地址栏（?city=jp），方便刷新保持与分享；本地时区不带参数。 */
-function syncUrl(city: City | undefined): void {
-  const url = new URL(window.location.href);
-  if (!city || (localCity && city.iso2 === localCity.iso2)) {
-    url.searchParams.delete('city');
-  } else {
-    url.searchParams.set('city', cityKey(city).toLowerCase());
-  }
-  window.history.replaceState(null, '', url);
+function syncSelection(): void {
+  window.history.replaceState(null, '', cityUrl(window.location.href, selectedCity));
+  dom.backLocal.hidden = !selectedCity;
 }
 
-function setCurrentCity(city: City | undefined): void {
+function setCurrentCity(selection?: City): void {
+  selectedCity = selection;
+  const city = selectedCity ?? localCity;
   currentCity = city;
-  syncUrl(city);
-  dom.backLocal.hidden = !(localCity && currentCity && currentCity.iso2 !== localCity.iso2);
+  syncSelection();
   const hasTile = city
     ? dom.citiesGrid.querySelector(`.city-tile[data-key="${cityKey(city)}"]`)
     : null;
@@ -365,6 +345,7 @@ function renderFocus(): void {
 function enterFocus(): void {
   if (focusOpen) return;
   focusOpen = true;
+  miniGlobeHandle?.pause();
   dom.focus.hidden = false;
   renderFocus();
   requestAnimationFrame(() => dom.focus.classList.add('is-open'));
@@ -374,6 +355,7 @@ function enterFocus(): void {
 function exitFocus(): void {
   if (!focusOpen) return;
   focusOpen = false;
+  if (!globeOpen) miniGlobeHandle?.resume();
   dom.focus.classList.remove('is-open');
   document.body.classList.remove('is-focus');
   window.setTimeout(() => {
@@ -385,15 +367,20 @@ function exitFocus(): void {
 
 let globe: WorldGlobe | null = null;
 let globeOpen = false;
-let globeLoading = false;
-let busy = false;
-/** 地球内点选国家后的切页定时器，防止连续点击叠加 */
-let pickTimer = 0;
+let session: AbortController | undefined;
+let flightTimer = 0;
+let hideTimer = 0;
 let miniGlobeHandle: MiniGlobeHandle | null = null;
 
-async function ensureGlobe(): Promise<WorldGlobe> {
+function cancelFlight(): void {
+  window.clearTimeout(flightTimer);
+  dom.globeModal.classList.remove('is-zooming');
+}
+
+async function ensureGlobe(signal: AbortSignal): Promise<WorldGlobe | undefined> {
   if (globe) return globe;
   const mod = await import('./globe');
+  if (signal.aborted) return;
   globe = new mod.WorldGlobe(
     {
       stage: dom.globeStage,
@@ -407,29 +394,37 @@ async function ensureGlobe(): Promise<WorldGlobe> {
       hint: dom.globeHint,
     },
     (city) => {
-      // 在地球上点选国家：先画弧线飞过去，再关闭并整页切换到该国时间
-      const from = currentCity ?? null;
-      if (globe && from && from.iso2 !== city.iso2) {
-        globe.flyTo(city, from);
-        window.clearTimeout(pickTimer);
-        pickTimer = window.setTimeout(() => {
-          pickTimer = 0;
-          setCurrentCity(city);
-          closeGlobe();
-        }, 1700);
-      } else {
-        setCurrentCity(city);
-        closeGlobe();
+      if (!globeOpen || !globe) return;
+      cancelFlight();
+      if (!currentCity || sameCity(currentCity, city) || reduceMotion()) {
+        finishSelection(city);
+        return;
       }
+      globe.flyTo(city, currentCity);
+      flightTimer = window.setTimeout(() => finishSelection(city), 1700);
     },
+    cancelFlight,
   );
   return globe;
 }
 
-async function openGlobe(options?: { from?: City | null; target?: City }): Promise<void> {
-  if (globeOpen || globeLoading) return;
-  globeLoading = true;
+function reduceMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function finishSelection(city?: City): void {
+  setCurrentCity(city);
+  closeGlobe();
+}
+
+async function openGlobe(flight?: { target: City; selection?: City }): Promise<void> {
+  if (globeOpen) return;
+  session = new AbortController();
+  const { signal } = session;
   globeOpen = true;
+  window.clearTimeout(hideTimer);
+  dom.globeCard.hidden = true;
+  dom.tileTip.hidden = true;
   miniGlobeHandle?.pause();
   document.body.classList.add('is-globe-open');
   dom.globeModal.classList.remove('is-zooming');
@@ -440,53 +435,45 @@ async function openGlobe(options?: { from?: City | null; target?: City }): Promi
   dom.globeModal.classList.add('is-open');
 
   try {
-    const instance = await ensureGlobe();
-    await instance.open(options);
+    const instance = await ensureGlobe(signal);
+    if (!instance || signal.aborted) return;
+    await instance.open({ from: currentCity ?? null, target: flight?.target }, signal);
+    if (signal.aborted || !flight) return;
+    flightTimer = window.setTimeout(() => {
+      instance.zoomIn();
+      dom.globeModal.classList.add('is-zooming');
+      flightTimer = window.setTimeout(() => finishSelection(flight.selection), 790);
+    }, 1900);
   } catch (error) {
+    if (signal.aborted) return;
     console.error(error);
+    // WebGL 或地图加载失败仍允许选择城市。用户主动退出则保留原城市。
+    if (flight) setCurrentCity(flight.selection);
     closeGlobe();
-  } finally {
-    globeLoading = false;
   }
 }
 
 function closeGlobe(): void {
   if (!globeOpen) return;
   globeOpen = false;
+  session?.abort();
+  session = undefined;
+  cancelFlight();
   miniGlobeHandle?.resume();
-  window.clearTimeout(pickTimer);
-  pickTimer = 0;
   document.body.classList.remove('is-globe-open');
-  dom.globeModal.classList.remove('is-open', 'is-zooming');
+  dom.globeModal.classList.remove('is-open');
   globe?.close();
-  window.setTimeout(() => {
-    if (!globeOpen) dom.globeModal.hidden = true;
-  }, 460);
+  hideTimer = window.setTimeout(() => { dom.globeModal.hidden = true; }, 460);
 }
 
-/* ── 从主页面点城市：打开地球 → 弧线 → 放大 → 回到主页面并切换 ── */
-
-async function pickFromHome(city: City): Promise<void> {
-  if (busy) return;
-  if (currentCity && currentCity.lat === city.lat && currentCity.lng === city.lng) return;
-  busy = true;
-  try {
-    await openGlobe({ from: currentCity ?? null, target: city });
-    if (!globeOpen) {
-      // 地球没能打开时不做动画，直接切到目标城市
-      setCurrentCity(city);
-      return;
-    }
-    await delay(1900);
-    globe?.zoomIn();
-    dom.globeModal.classList.add('is-zooming');
-    await delay(650);
-    setCurrentCity(city);
-    await delay(140);
-    closeGlobe();
-  } finally {
-    busy = false;
+async function pickFromHome(selection?: City): Promise<void> {
+  if (globeOpen) return;
+  const target = selection ?? localCity;
+  if (!target || (currentCity && sameCity(currentCity, target)) || reduceMotion()) {
+    setCurrentCity(selection);
+    return;
   }
+  await openGlobe({ target, selection });
 }
 
 /* ── 城市搜索 ─────────────────────────────────────────── */
@@ -494,6 +481,14 @@ async function pickFromHome(city: City): Promise<void> {
 let searchOpen = false;
 let searchMatches: City[] = [];
 let searchActive = 0;
+let searchMinute = -1;
+
+function refreshSearchTimes(): void {
+  searchMinute = Math.floor(Date.now() / 60000);
+  dom.searchResults.querySelectorAll<HTMLElement>('.search__result-time').forEach((node, index) => {
+    node.textContent = snapFor(searchMatches[index].tz).hhmm;
+  });
+}
 
 function highlightSearchActive(): void {
   const items = dom.searchResults.querySelectorAll<HTMLElement>('.search__result');
@@ -511,6 +506,8 @@ function renderSearchResults(query: string): void {
       )
     : CITIES;
   searchActive = 0;
+  snapCache.clear();
+  searchMinute = Math.floor(Date.now() / 60000);
   dom.searchResults.replaceChildren();
 
   if (searchMatches.length === 0) {
@@ -647,7 +644,7 @@ window.addEventListener('keydown', (event) => {
 
 dom.globeTrigger.addEventListener('click', (event) => {
   event.stopPropagation();
-  void openGlobe({ from: currentCity ?? null });
+  void openGlobe();
 });
 
 dom.globeClose.addEventListener('click', (event) => {
@@ -658,7 +655,7 @@ dom.globeClose.addEventListener('click', (event) => {
 dom.backLocal.addEventListener('click', (event) => {
   event.stopPropagation();
   // 和点城市方格一样，走地球弧线动画回到本地
-  if (localCity) void pickFromHome(localCity);
+  void pickFromHome();
 });
 
 dom.shuffleCities.addEventListener('click', (event) => {
@@ -700,10 +697,17 @@ dom.search.addEventListener('click', (event) => {
 type Theme = 'light' | 'dark';
 const THEME_KEY = 'time-page-theme';
 
+function savedTheme(): Theme | undefined {
+  try {
+    const theme = window.localStorage.getItem(THEME_KEY);
+    if (theme === 'light' || theme === 'dark') return theme;
+  } catch { /* 禁用存储时仅在本次访问中保留选择 */ }
+  return undefined;
+}
+
+let manualTheme = savedTheme();
 function resolveTheme(): Theme {
-  const saved = window.localStorage.getItem(THEME_KEY);
-  if (saved === 'light' || saved === 'dark') return saved;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return manualTheme ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 }
 
 let currentTheme: Theme = resolveTheme();
@@ -719,7 +723,10 @@ function applyTheme(theme: Theme, persist: boolean, animate = true): void {
   const commit = (): void => {
     currentTheme = theme;
     document.documentElement.dataset.theme = theme;
-    if (persist) window.localStorage.setItem(THEME_KEY, theme);
+    if (persist) {
+      manualTheme = theme;
+      try { window.localStorage.setItem(THEME_KEY, theme); } catch { /* 存储不可用 */ }
+    }
     dom.themeToggle.dataset.state = theme === 'dark' ? 'night' : 'day';
     dom.themeToggle.setAttribute('aria-label', theme === 'dark' ? '切换到昼' : '切换到夜');
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -729,8 +736,7 @@ function applyTheme(theme: Theme, persist: boolean, animate = true): void {
   };
 
   const doc = document as TransitionDocument;
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (animate && !reduceMotion && typeof doc.startViewTransition === 'function') {
+  if (animate && !reduceMotion() && typeof doc.startViewTransition === 'function') {
     try {
       const transition = doc.startViewTransition(commit);
       transition.ready.then(() => runThemeWipe(theme === 'dark')).catch(() => undefined);
@@ -792,7 +798,7 @@ dom.themeToggle.addEventListener('click', (event) => {
 
 // 用户没有手动选择时，跟随系统明暗
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (!window.localStorage.getItem(THEME_KEY)) applyTheme(resolveTheme(), false);
+  if (!manualTheme) applyTheme(resolveTheme(), false);
 });
 
 /* ── 启动 ─────────────────────────────────────────────── */
@@ -801,6 +807,7 @@ function initMiniGlobe(): void {
   void import('./globe')
     .then((mod) => {
       miniGlobeHandle = mod.createMiniGlobe(dom.miniGlobe);
+      if (globeOpen || focusOpen) miniGlobeHandle.pause();
       window.setTimeout(() => {
         const canvas = dom.miniGlobe.querySelector('canvas');
         if (!canvas || canvas.width === 0 || canvas.height === 0) {
@@ -816,11 +823,10 @@ function initMiniGlobe(): void {
 }
 
 dom.appVersion.textContent = `v${__APP_VERSION__}`;
-syncUrl(currentCity);
+syncSelection();
 applyTheme(currentTheme, false, false);
 renderCityTiles(pickRandomCities(currentCity));
 bindTilt(dom.globeTrigger);
-dom.backLocal.hidden = !(localCity && currentCity && currentCity.iso2 !== localCity.iso2);
 startClock(render);
 
 // 首屏之后预加载 mini 地球（懒加载 chunk，主地球随后复用）
@@ -841,22 +847,17 @@ function showUpdateToast(): void {
 function setupServiceWorker(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
-    const hadController = Boolean(navigator.serviceWorker.controller);
-    void navigator.serviceWorker
-      .register(`${import.meta.env.BASE_URL}sw.js`)
-      .then((registration) => {
-        registration.addEventListener('updatefound', () => {
-          const worker = registration.installing;
-          if (!worker) return;
-          worker.addEventListener('statechange', () => {
-            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-              showUpdateToast();
-            }
-          });
+    const service = navigator.serviceWorker;
+    let controller = service.controller;
+    service.addEventListener('controllerchange', () => {
+      if (controller && controller !== service.controller) showUpdateToast();
+      controller = service.controller;
+    });
+    void service.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' })
+      .then(registration => {
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) void registration.update().catch(() => undefined);
         });
-        if (hadController) {
-          navigator.serviceWorker.addEventListener('controllerchange', showUpdateToast);
-        }
       })
       .catch((error: unknown) => {
         console.error('Service Worker 注册失败', error);

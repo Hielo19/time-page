@@ -92,35 +92,69 @@ export function snapshot(tz: string, at: Date = new Date()): ClockSnapshot {
 }
 
 export interface SolarWindow {
-  /** 日出（当地钟表时间，分钟，0-1439） */
-  sunrise: number;
-  /** 日落（当地钟表时间，分钟，0-1439） */
-  sunset: number;
+  sunrise: number | null;
+  sunset: number | null;
+  polar?: 'day' | 'night';
 }
 
-/**
- * 估算某地当天的日出日落（简化模型，忽略均时差与海拔，误差约 ±10 分钟）。
- * 极昼 / 极夜返回 null。
- */
-export function solarTimes(lat: number, lng: number, tz: string, at: Date = new Date()): SolarWindow | null {
-  const offset = offsetMinutes(tz, at);
-  const year = at.getUTCFullYear();
-  const dayStart = Date.UTC(year, at.getUTCMonth(), at.getUTCDate());
-  const dayOfYear = Math.floor((dayStart - Date.UTC(year, 0, 1)) / 86_400_000) + 1;
+const DAY_MS = 86_400_000;
+const RAD = Math.PI / 180;
+const solarCache = new Map<string, { day: string; value: SolarWindow }>();
 
-  const declination = 23.44 * (Math.PI / 180) * Math.sin((2 * Math.PI * (dayOfYear - 81)) / 365);
-  const latRad = (lat * Math.PI) / 180;
-  const cosHourAngle = -Math.tan(latRad) * Math.tan(declination);
-  if (cosHourAngle >= 1 || cosHourAngle <= -1) return null;
+/** NOAA 近似公式，包含均时差和地平折射修正，未考虑地形与海拔。
+ * https://gml.noaa.gov/grad/solcalc/solareqns.PDF */
+export function solarTimes(lat: number, lng: number, tz: string, at: Date = new Date()): SolarWindow {
+  const day = snapshot(tz, at).day;
+  const key = `${tz}/${lat}/${lng}`;
+  const cached = solarCache.get(key);
+  if (cached?.day === day) return cached.value;
 
-  const hourAngle = (Math.acos(cosHourAngle) * 180) / Math.PI;
-  const solarNoonUtc = 720 - 4 * lng;
-  const toLocal = (minutes: number): number => (((minutes + offset) % 1440) + 1440) % 1440;
+  const midnight = Date.parse(day + 'T00:00:00Z');
+  const year = new Date(midnight).getUTCFullYear();
+  const first = Date.UTC(year, 0, 1);
+  const gamma = 2 * Math.PI * (midnight - first) / (Date.UTC(year + 1, 0, 1) - first);
+  const { cos, sin, tan } = Math;
+  const correction = 229.18 * (0.000075 + 0.001868 * cos(gamma) - 0.032077 * sin(gamma)
+    - 0.014615 * cos(2 * gamma) - 0.040849 * sin(2 * gamma));
+  const declination = 0.006918 - 0.399912 * cos(gamma) + 0.070257 * sin(gamma)
+    - 0.006758 * cos(2 * gamma) + 0.000907 * sin(2 * gamma)
+    - 0.002697 * cos(3 * gamma) + 0.00148 * sin(3 * gamma);
+  const angleCos = cos(90.833 * RAD) / (cos(lat * RAD) * cos(declination))
+    - tan(lat * RAD) * tan(declination);
 
-  return {
-    sunrise: toLocal(solarNoonUtc - 4 * hourAngle),
-    sunset: toLocal(solarNoonUtc + 4 * hourAngle),
-  };
+  const value: SolarWindow = { sunrise: null, sunset: null };
+  if (Math.abs(angleCos) >= 1) {
+    value.polar = angleCos < 0 ? 'day' : 'night';
+  } else {
+    const noon = 720 - 4 * lng - correction;
+    const halfDay = 4 * Math.acos(angleCos) / RAD;
+    // 直接转到事件发生时的当地时间，跨国际日期变更线或夏令时也按当地日历筛选。
+    const localMinutes = (utcMinutes: number): number | null => {
+      for (const shift of [0, -1, 1]) {
+        const event = new Date(midnight + shift * DAY_MS + Math.round(utcMinutes) * 60000);
+        const local = snapshot(tz, event);
+        if (local.day === day) return minutesOfDay(local.hhmm);
+      }
+      return null;
+    };
+    value.sunrise = localMinutes(noon - halfDay);
+    value.sunset = localMinutes(noon + halfDay);
+  }
+  solarCache.set(key, { day, value });
+  return value;
+}
+
+function minutesOfDay(hhmm: string): number {
+  return Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+}
+
+export function isDaylight(solar: SolarWindow, hhmm: string): boolean {
+  if (solar.polar) return solar.polar === 'day';
+  const now = minutesOfDay(hhmm);
+  const { sunrise, sunset } = solar;
+  if (sunrise === null) return sunset !== null && now < sunset;
+  if (sunset === null) return now >= sunrise;
+  return sunrise <= sunset ? now >= sunrise && now < sunset : now >= sunrise || now < sunset;
 }
 
 /**
@@ -128,7 +162,7 @@ export function solarTimes(lat: number, lng: number, tz: string, at: Date = new 
  * 页面不可见时 rAF 自动暂停。返回取消函数。
  */
 export function startClock(update: () => void): () => void {
-  let lastSecond = -1;
+  let lastSecond = Math.floor(Date.now() / 1000);
   let frame = 0;
   const tick = (): void => {
     const second = Math.floor(Date.now() / 1000);
