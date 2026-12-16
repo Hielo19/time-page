@@ -9,8 +9,11 @@
 import { pointInPolygon, unwrapRing } from './geography';
 import * as THREE from 'three';
 import { snapshot } from './clock';
-import { citiesByIso, mapCity, sameCity } from './data/cities';
+import { citiesByIso, mapCity } from './data/cities';
 import type { City } from './data/cities';
+import type { LocalRegion } from './local';
+
+export type FlightPoint = City | LocalRegion;
 
 interface CountryFeature {
   type: 'Feature';
@@ -443,7 +446,7 @@ class GlobeView {
   }
 
   /** 从 from 到 to 画一条大圆弧线，并逐段绘制出来。 */
-  setArc(from: City, to: City): void {
+  setArc(from: FlightPoint, to: FlightPoint): void {
     this.clearArc();
     const a = dirFromLatLng(from.lat, from.lng);
     const b = dirFromLatLng(to.lat, to.lng);
@@ -727,6 +730,15 @@ function loadCountries(): Promise<EarthData> {
   return countriesPromise;
 }
 
+function findRegion(regions: Region[], lat: number, lng: number): Region | undefined {
+  return regions.find(region => region.polygons.some(polygon => pointInPolygon(lng, lat, polygon)));
+}
+
+/** 只查询本地地图，不将设备坐标传给网络服务。 */
+export async function regionForCoordinates(lat: number, lng: number): Promise<City | undefined> {
+  return findRegion((await loadCountries()).regions, lat, lng)?.city;
+}
+
 /* ── 主地球 ───────────────────────────────────────────── */
 
 export class WorldGlobe {
@@ -736,7 +748,7 @@ export class WorldGlobe {
   private prepared: Region[] = [];
   private loaded = false;
   private loadPromise: Promise<void> | null = null;
-  private lastShown: City | null = null;
+  private lastShown: FlightPoint | null = null;
 
   constructor(elements: GlobeElements, onPick: (city: City) => void, onInteract: () => void) {
     this.el = elements;
@@ -775,33 +787,36 @@ export class WorldGlobe {
     }
   }
 
-  async open(options: { from?: City | null; target?: City }, signal: AbortSignal): Promise<void> {
+  async open(options: { from: FlightPoint; target?: FlightPoint }, signal: AbortSignal): Promise<void> {
     await this.load();
     if (signal.aborted) return;
     this.view.start();
     this.view.setAutoRotate(true);
     this.el.hint.textContent = '拖动旋转 · 点击国家选择时间';
-    const from = options.from ?? null;
+    const { from } = options;
     if (options.target) {
-      this.view.lookAtLatLng(from?.lat ?? DEFAULT_LAT, from?.lng ?? DEFAULT_LNG, 2.6, 0);
+      this.view.lookAtLatLng(from.lat, from.lng, 2.6, 0);
       this.flyTo(options.target, from);
     } else {
       this.resetView(from);
     }
   }
 
-  flyTo(city: City, from: City | null): void {
-    this.showCard(city);
-    this.el.hint.textContent = `正飞往 ${city.capital}`;
-    if (from && !sameCity(from, city)) this.view.setArc(from, city);
+  flyTo(target: FlightPoint, from: FlightPoint): void {
+    this.showCard(target);
+    this.el.hint.textContent = 'source' in target
+      ? `正在返回 ${target.capital || target.country}`
+      : `正飞往 ${target.capital}`;
+    const moved = from.lat !== target.lat || from.lng !== target.lng;
+    if (moved) this.view.setArc(from, target);
     else this.view.clearArc();
 
-    const markers: MarkerSpec[] = [{ lat: city.lat, lng: city.lng, kind: 'target' }];
-    if (from) markers.unshift({ lat: from.lat, lng: from.lng, kind: 'local' });
+    const markers: MarkerSpec[] = [{ lat: target.lat, lng: target.lng, kind: 'target' }];
+    if (moved) markers.unshift({ lat: from.lat, lng: from.lng, kind: 'local' });
     this.view.setMarkers(markers);
 
     this.view.setAutoRotate(false);
-    this.view.lookAtLatLng(city.lat, city.lng, 1.55, 1600);
+    this.view.lookAtLatLng(target.lat, target.lng, 1.55, 1600);
   }
 
   zoomIn(): void {
@@ -837,48 +852,36 @@ export class WorldGlobe {
 
   private handlePick(lat: number, lng: number): void {
     if (!this.loaded) return;
-    for (const entry of this.prepared) {
-      for (const polygon of entry.polygons) {
-        if (pointInPolygon(lng, lat, polygon)) {
-          const city = entry.city;
-          const cities = citiesByIso(city?.iso2);
-          if (cities.length > 1) {
-            this.showCityList(cities);
-            return;
-          }
-          if (!city) {
-            this.showUnknown(entry.feature.properties.name ?? '未知地区');
-            return;
-          }
-          this.onPick(city);
-          return;
-        }
-      }
-    }
+    const entry = findRegion(this.prepared, lat, lng);
+    if (!entry) return;
+    const cities = citiesByIso(entry.city?.iso2);
+    if (cities.length > 1) this.showCityList(cities);
+    else if (entry.city) this.onPick(entry.city);
+    else this.showUnknown(entry.feature.properties.name ?? '未知地区');
   }
 
-  private resetView(from: City | null): void {
+  private resetView(from: FlightPoint): void {
     this.lastShown = null;
     this.el.card.hidden = true;
     this.el.list.hidden = true;
     this.view.clearArc();
-    if (from) this.view.setMarkers([{ lat: from.lat, lng: from.lng, kind: 'local' }]);
-    else this.view.clearMarkers();
-    this.view.lookAtLatLng(from?.lat ?? DEFAULT_LAT, from?.lng ?? DEFAULT_LNG, from ? 2.05 : 2.2, 1200);
+    this.view.setMarkers([{ lat: from.lat, lng: from.lng, kind: 'local' }]);
+    this.view.lookAtLatLng(from.lat, from.lng, 2.05, 1200);
   }
 
-  private showCard(city: City): void {
-    this.lastShown = city;
-    const snap = snapshot(city.tz);
+  private showCard(target: FlightPoint): void {
+    this.lastShown = target;
+    const snap = snapshot(target.tz);
     this.el.card.hidden = false;
     this.el.list.hidden = true;
     this.el.cardTime.hidden = false;
     this.el.cardMeta.hidden = false;
-    this.el.cardCountry.textContent = city.country;
-    this.el.cardCapital.textContent = city.capital;
+    this.el.cardCountry.textContent = target.country;
+    this.el.cardCapital.textContent = target.capital || target.tz;
     this.el.cardTime.textContent = `当地时间 ${snap.hhmm}`;
     this.el.cardMeta.textContent = `${snap.date} ${snap.weekday} · ${snap.offset}`;
-    this.el.cardNote.hidden = true;
+    this.el.cardNote.hidden = !('source' in target && (target.source === 'representative' || target.source === 'locale'));
+    if (!this.el.cardNote.hidden) this.el.cardNote.textContent = '按设备时区推断的代表城市';
   }
 
   /** 多时区国家：卡片里列出全部城市，点行即切换。 */

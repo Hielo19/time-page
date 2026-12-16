@@ -184,8 +184,35 @@ button {
   border-bottom: 1px solid var(--line);
 }
 
-.hero__label {
+.hero__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
   margin: 0 0 10px;
+}
+
+.hero__locate,
+.hero__location-status {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.hero__locate {
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  background: transparent;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.hero__locate:hover {
+  color: var(--fg);
+}
+
+.hero__label {
+  margin: 0;
   font-size: 13px;
   letter-spacing: 0.2em;
   color: var(--muted);

@@ -42,7 +42,11 @@
       </header>
 
       <section class="hero" data-interactive>
-        <p class="hero__label" id="hero-label">本地时间</p>
+        <div class="hero__heading">
+          <p class="hero__label" id="hero-label"></p>
+          <button class="hero__locate" id="locate" type="button" hidden title="用设备位置校准地区，坐标仅在浏览器内使用">定位地区</button>
+          <span id="location-status" class="hero__location-status" role="status"></span>
+        </div>
         <p class="hero__clock">
           <span class="hero__hhmm" id="hero-time">--:--</span><span class="hero__seconds" id="hero-seconds">:--</span>
         </p>

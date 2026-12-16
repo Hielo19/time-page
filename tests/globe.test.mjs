@@ -72,6 +72,32 @@ test('大小地球共用地图与边界，换肤复用贴图，同国城市有�
   assert.ok(borders[0].attributes.position.count < 30000);
   assert.equal(el.cardCapital.textContent, '火奴鲁鲁');
   assert.ok(groups.some(group => group.children.some(item => item.type === 'Line')));
+  assert.equal((await mod.exports.regionForCoordinates(39.9042, 116.4074)).iso2, 'CN');
+  const local = { ...cities.cityByIso('CN'), source: 'locale', tz: 'Etc/GMT-8' };
+  const tokyo = cities.cityByIso('JP');
+  const drawFlight = async (from, target) => {
+    globe.close();
+    await globe.open({ from, target }, new AbortController().signal);
+    const next = [...frames.values()];
+    frames.clear();
+    for (const fn of next) fn(performance.now() + 1800);
+    const lines = groups.flatMap(group => group.children.filter(item => item.type === 'Line'));
+    assert.equal(lines.length, 1);
+    const geometry = lines[0].geometry;
+    const points = geometry.attributes.position;
+    assert.equal(geometry.drawRange.count, points.count);
+    const point = i => new three.Vector3().fromBufferAttribute(points, i);
+    assert.ok(point((points.count - 1) / 2).length() > point(0).length());
+    return [point(0), point(points.count - 1)];
+  };
+  const outbound = await drawFlight(local, tokyo);
+  assert.ok(outbound[0].distanceTo(outbound[1]) > 1);
+  const inbound = await drawFlight(tokyo, local);
+  assert.deepEqual(inbound, outbound.slice().reverse());
+  assert.equal(el.cardCountry.textContent, '中国');
+  assert.equal(el.cardCapital.textContent, '北京');
+  assert.match(el.cardMeta.textContent, /UTC\+8/);
+  assert.deepEqual(await drawFlight(local, tokyo), outbound);
   for (const theme of ['dark', 'light']) {
     dataset.theme = theme;
     globe.applyTheme();
