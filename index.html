@@ -42,12 +42,37 @@
       </header>
 
       <section class="hero" data-interactive>
-        <p class="hero__label" id="hero-label">本地时间</p>
-        <p class="hero__clock">
-          <span class="hero__hhmm" id="hero-time">--:--</span><span class="hero__seconds" id="hero-seconds">:--</span>
-        </p>
-        <p class="hero__date" id="hero-date">--</p>
-        <p class="hero__meta" id="hero-meta">--</p>
+        <div class="hero__main">
+          <p class="hero__label" id="hero-label">本地时间</p>
+          <p class="hero__clock">
+            <span class="hero__hhmm" id="hero-time">--:--</span><span class="hero__seconds" id="hero-seconds">:--</span>
+          </p>
+          <p class="hero__date" id="hero-date">--</p>
+          <p class="hero__meta" id="hero-meta">--</p>
+        </div>
+
+        <aside class="sunpath" aria-label="太阳轨迹">
+          <div class="sunpath__head">
+            <span class="sunpath__title">太阳轨迹</span>
+            <span class="sunpath__en">SUN PATH</span>
+          </div>
+          <svg class="sunpath__chart" viewBox="0 0 320 150" aria-hidden="true">
+            <line class="sunpath__horizon" id="sunpath-horizon" x1="0" y1="68" x2="320" y2="68" />
+            <path class="sunpath__curve" id="sunpath-curve" d="" />
+            <circle class="sunpath__dot" id="sunpath-dot" cx="-10" cy="-10" r="3.4" />
+            <g class="sunpath__axis">
+              <text x="0" y="146" text-anchor="start">00</text>
+              <text x="80" y="146" text-anchor="middle">06</text>
+              <text x="160" y="146" text-anchor="middle">12</text>
+              <text x="240" y="146" text-anchor="middle">18</text>
+              <text x="320" y="146" text-anchor="end">24</text>
+            </g>
+          </svg>
+          <div class="sunpath__meta">
+            <span class="sunpath__note" id="sunpath-note">--</span>
+            <span class="sunpath__countdown" id="sunpath-countdown">--:--</span>
+          </div>
+        </aside>
       </section>
 
       <section class="cities">

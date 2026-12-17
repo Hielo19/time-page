@@ -1,5 +1,5 @@
 import './style.css';
-import { isDaylight, offsetMinutes, snapshot, solarTimes, startClock } from './clock';
+import { isDaylight, offsetMinutes, snapshot, solarElevation, solarTimes, startClock } from './clock';
 import type { ClockSnapshot } from './clock';
 import { CAPITALS, CITIES, cityFromSearch, cityKey, cityUrl, sameCity } from './data/cities';
 import { isLocalCity, resolveRegion } from './local';
@@ -29,6 +29,11 @@ const dom = {
   helpPanel: byId('help-panel'),
   appVersion: byId('app-version'),
   tileTip: byId('tile-tip'),
+  sunpathCurve: byId('sunpath-curve'),
+  sunpathDot: byId('sunpath-dot'),
+  sunpathHorizon: byId('sunpath-horizon'),
+  sunpathNote: byId('sunpath-note'),
+  sunpathCountdown: byId('sunpath-countdown'),
   updateToast: byId('update-toast'),
   updateReload: byId('update-reload'),
   globeTrigger: byId('globe-trigger'),
@@ -312,6 +317,72 @@ function updateTiles(): void {
 
 /* ── 页面渲染 ─────────────────────────────────────────── */
 
+/* ── 太阳轨迹图 ───────────────────────────────────────── */
+
+const SUNPATH_WIDTH = 320;
+const SUNPATH_MID_Y = 68;
+const SUNPATH_HALF = 56;
+
+/** 剩余时间格式 h:mm。 */
+function formatSpan(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** 用 NOAA 太阳高度角画当天（本地日）的太阳轨迹、当前点与倒计时。 */
+function updateSunpath(): void {
+  const point = activePoint();
+  const snap = snapFor(point.tz);
+  const now = new Date();
+  const nowMinutes =
+    Number(snap.hhmm.slice(0, 2)) * 60 + Number(snap.hhmm.slice(3, 5)) + Number(snap.seconds) / 60;
+  const localMidnight = now.getTime() - nowMinutes * 60000;
+
+  const samples: Array<{ t: number; el: number }> = [];
+  let maxEl = 0;
+  for (let t = 0; t <= 1440; t += 15) {
+    const el = solarElevation(point.lat, point.lng, new Date(localMidnight + t * 60000));
+    samples.push({ t, el });
+    if (Math.abs(el) > maxEl) maxEl = Math.abs(el);
+  }
+  const range = Math.max(15, Math.ceil(maxEl / 15) * 15);
+  const toY = (el: number): number => SUNPATH_MID_Y - (el / range) * SUNPATH_HALF;
+
+  dom.sunpathCurve.setAttribute(
+    'd',
+    samples
+      .map((s, i) => `${i === 0 ? 'M' : 'L'}${((s.t / 1440) * SUNPATH_WIDTH).toFixed(1)} ${toY(s.el).toFixed(1)}`)
+      .join(' '),
+  );
+  dom.sunpathHorizon.setAttribute('y1', String(SUNPATH_MID_Y));
+  dom.sunpathHorizon.setAttribute('y2', String(SUNPATH_MID_Y));
+
+  const nowEl = solarElevation(point.lat, point.lng, now);
+  dom.sunpathDot.setAttribute('cx', ((nowMinutes / 1440) * SUNPATH_WIDTH).toFixed(1));
+  dom.sunpathDot.setAttribute('cy', Math.max(6, toY(nowEl)).toFixed(1));
+
+  const solar = solarTimes(point.lat, point.lng, point.tz);
+  let note = '';
+  let countdown = '';
+  if (solar.polar === 'day') {
+    note = '极昼';
+  } else if (solar.polar === 'night') {
+    note = '极夜';
+  } else if (solar.sunrise !== null && solar.sunset !== null) {
+    if (nowMinutes < solar.sunrise) {
+      note = '距日出';
+      countdown = `↑ ${formatSpan(solar.sunrise - nowMinutes)}`;
+    } else if (nowMinutes < solar.sunset) {
+      note = '距日落';
+      countdown = `↓ ${formatSpan(solar.sunset - nowMinutes)}`;
+    } else {
+      note = '距日出';
+      countdown = `↑ ${formatSpan(1440 - nowMinutes + solar.sunrise)}`;
+    }
+  }
+  dom.sunpathNote.textContent = note;
+  dom.sunpathCountdown.textContent = countdown;
+}
 /** 本地显示「本地时间 · 国家」，其他城市显示「国家 · 城市时间」。 */
 function heroLabel(point: FlightPoint): string {
   if (selectedCity) return `${point.country} · ${point.capital}时间`;
@@ -332,6 +403,7 @@ function render(): void {
   dom.heroMeta.textContent = `${snap.tz} · ${snap.offset}${solar ? ` · ${solar}` : ''}`;
 
   updateTiles();
+  updateSunpath();
 
   if (searchOpen && searchMinute !== Math.floor(Date.now() / 60000)) refreshSearchTimes();
   if (focusOpen) renderFocus();

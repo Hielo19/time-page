@@ -161,6 +161,29 @@ export function isDaylight(solar: SolarWindow, hhmm: string): boolean {
  * 每帧检查，只有整秒变化时才回调，避免 setInterval 的累积漂移；
  * 页面不可见时 rAF 自动暂停。返回取消函数。
  */
+/** NOAA 近似的太阳高度角（度，地平线以上为正），at 为 UTC 时刻。 */
+export function solarElevation(lat: number, lng: number, at: Date): number {
+  const year = at.getUTCFullYear();
+  const first = Date.UTC(year, 0, 1);
+  const next = Date.UTC(year + 1, 0, 1);
+  const dayOfYear = (at.getTime() - first) / DAY_MS;
+  const daysInYear = (next - first) / DAY_MS;
+  const gamma = ((2 * Math.PI) / daysInYear) * (dayOfYear - 1 + (at.getUTCHours() - 12) / 24);
+  const { cos, sin } = Math;
+  const eqtime = 229.18 * (
+    0.000075 + 0.001868 * cos(gamma) - 0.032077 * sin(gamma)
+    - 0.014615 * cos(2 * gamma) - 0.040849 * sin(2 * gamma)
+  );
+  const decl = 0.006918 - 0.399912 * cos(gamma) + 0.070257 * sin(gamma)
+    - 0.006758 * cos(2 * gamma) + 0.000907 * sin(2 * gamma)
+    - 0.002697 * cos(3 * gamma) + 0.00148 * sin(3 * gamma);
+  const utcMinutes = at.getUTCHours() * 60 + at.getUTCMinutes() + at.getUTCSeconds() / 60;
+  const solarMinutes = utcMinutes + eqtime + 4 * lng;
+  const hourAngle = ((solarMinutes / 4 - 180) * Math.PI) / 180;
+  const sinElevation = sin(lat * RAD) * sin(decl) + cos(lat * RAD) * cos(decl) * cos(hourAngle);
+  return (Math.asin(Math.max(-1, Math.min(1, sinElevation))) * 180) / Math.PI;
+}
+
 export function startClock(update: () => void): () => void {
   let lastSecond = Math.floor(Date.now() / 1000);
   let frame = 0;
