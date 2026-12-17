@@ -2,7 +2,7 @@ import './style.css';
 import { isDaylight, offsetMinutes, snapshot, solarTimes, startClock } from './clock';
 import type { ClockSnapshot } from './clock';
 import { CAPITALS, CITIES, cityFromSearch, cityKey, cityUrl, sameCity } from './data/cities';
-import { isLocalCity, regionAtPosition, resolveRegion } from './local';
+import { isLocalCity, resolveRegion } from './local';
 import type { City } from './data/cities';
 import type { FlightPoint, MiniGlobeHandle, WorldGlobe } from './globe';
 
@@ -14,8 +14,6 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string): T => {
 
 const dom = {
   heroLabel: byId('hero-label'),
-  locate: byId<HTMLButtonElement>('locate'),
-  locationStatus: byId('location-status'),
   heroTime: byId('hero-time'),
   heroSeconds: byId('hero-seconds'),
   heroDate: byId('hero-date'),
@@ -59,7 +57,6 @@ const languages = () => navigator.languages?.length ? navigator.languages : [nav
 let local = resolveRegion(systemZone(), languages(), new Date());
 let lastOffset = offsetMinutes(local.tz);
 let checkedMinute = Math.floor(Date.now() / 60000);
-let locating: Promise<void> | undefined;
 
 // 只记录离开本地后的选择。本地始终跟随设备地区和时区。
 let selectedCity = cityFromSearch(window.location.search);
@@ -273,6 +270,7 @@ function formatMinutes(minutes: number | null): string {
 
 /** hero 副标题里的日出日落（当前显示城市）。 */
 function solarText(city: FlightPoint): string {
+  if (!city.country) return '';
   const solar = solarTimes(city.lat, city.lng, city.tz);
   if (solar.polar) return solar.polar === 'day' ? '极昼' : '极夜';
   return `日出 ${formatMinutes(solar.sunrise)} · 日落 ${formatMinutes(solar.sunset)}`;
@@ -314,6 +312,12 @@ function updateTiles(): void {
 
 /* ── 页面渲染 ─────────────────────────────────────────── */
 
+/** 本地显示「本地时间 · 国家」，其他城市显示「国家 · 城市时间」。 */
+function heroLabel(point: FlightPoint): string {
+  if (selectedCity) return `${point.country} · ${point.capital}时间`;
+  return point.country ? `本地时间 · ${point.country}` : '本地时间';
+}
+
 function render(): void {
   if (Math.floor(Date.now() / 60000) !== checkedMinute) refreshRegion();
   snapCache.clear();
@@ -323,16 +327,9 @@ function render(): void {
   dom.heroTime.textContent = snap.hhmm;
   dom.heroSeconds.textContent = `:${snap.seconds}`;
   dom.heroDate.textContent = `${snap.date} ${snap.weekday}`;
-  dom.heroLabel.textContent = point.capital && point.capital !== point.country
-    ? `${point.country} · ${point.capital}时间`
-    : `${point.country}时间`;
-  const approximate = 'source' in point && (point.source === 'locale' || point.source === 'representative');
-  const zone = snap.tz === snap.offset ? snap.offset : `${snap.tz} · ${snap.offset}`;
-  dom.heroMeta.textContent = approximate
-    ? `${zone} · ${point.source === 'locale' ? '按设备地区推断' : '时区代表城市'}`
-    : `${zone} · ${solarText(point)}`;
-  dom.locate.hidden = !!selectedCity || !navigator.geolocation;
-  dom.locationStatus.hidden = !!selectedCity;
+  dom.heroLabel.textContent = heroLabel(point);
+  const solar = solarText(point);
+  dom.heroMeta.textContent = `${snap.tz} · ${snap.offset}${solar ? ` · ${solar}` : ''}`;
 
   updateTiles();
 
@@ -375,57 +372,9 @@ function refreshRegion(languageChanged = false): void {
   const offset = offsetMinutes(tz);
   if (tz === local.tz && offset === lastOffset && !languageChanged) return;
   lastOffset = offset;
-  locating = undefined;
-  dom.locate.disabled = false;
-  dom.locationStatus.textContent = '';
   local = resolveRegion(tz, languages(), new Date());
   syncSelection();
   if (!selectedCity) syncTiles();
-}
-
-function locateRegion(): Promise<void> {
-  if (locating) return locating;
-  const before = local;
-  dom.locate.disabled = true;
-  dom.locationStatus.textContent = '正在定位…';
-  const request = new Promise<GeolocationPosition>((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000, maximumAge: 0 });
-  });
-  const pending = request
-    .then(async ({ coords }) => {
-      const { regionForCoordinates } = await import('./globe');
-      const country = await regionForCoordinates(coords.latitude, coords.longitude);
-      if (local !== before) return;
-      local = regionAtPosition(local, coords.latitude, coords.longitude, country);
-      dom.locationStatus.textContent = '已使用设备位置';
-    })
-    .catch(() => {
-      if (local !== before) return;
-      local = resolveRegion(systemZone(), languages(), new Date());
-      dom.locationStatus.textContent = '定位不可用，已按系统时区显示';
-    })
-    .finally(() => {
-      if (locating !== pending) return;
-      locating = undefined;
-      dom.locate.disabled = false;
-      syncSelection();
-      if (!selectedCity) syncTiles();
-      render();
-    });
-  locating = pending;
-  return pending;
-}
-
-async function useGrantedLocation(): Promise<void> {
-  if (!navigator.geolocation || !navigator.permissions) return;
-  try {
-    const permission = await navigator.permissions.query({ name: 'geolocation' });
-    if (permission.state === 'granted') await locateRegion();
-    else if (local.source === 'position') {
-      refreshRegion(true);
-      render();
-    }
-  } catch { /* 不支持权限查询时，仅在用户点击后获取位置。 */ }
 }
 
 /* ── 全屏时间 ─────────────────────────────────────────── */
@@ -535,11 +484,6 @@ async function openGlobe(flight?: { selection?: City }): Promise<void> {
   try {
     const instance = await ensureGlobe(signal);
     if (!instance || signal.aborted) return;
-    if (flight && !flight.selection) {
-      dom.globeHint.textContent = '正在确认当前地区…';
-      await useGrantedLocation();
-      if (signal.aborted) return;
-    }
     refreshRegion();
     if (flight && alreadyViewing(awayCity(flight.selection))) {
       closeGlobe();
@@ -586,7 +530,6 @@ async function pickFromHome(city?: City): Promise<void> {
   }
   if (reduceMotion()) {
     setCurrentCity(selection);
-    if (!selection) void useGrantedLocation();
     return;
   }
   await openGlobe({ selection });
@@ -629,7 +572,7 @@ function renderSearchResults(query: string): void {
   if (searchMatches.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'search__empty';
-    empty.textContent = '没有匹配的国家';
+    empty.textContent = '没有匹配的国家或城市';
     dom.searchResults.appendChild(empty);
     return;
   }
@@ -944,17 +887,14 @@ applyTheme(currentTheme, false, false);
 renderCityTiles(pickRandomCities(activeCity()));
 bindTilt(dom.globeTrigger);
 startClock(render);
-dom.locate.addEventListener('click', locateRegion);
 window.addEventListener('languagechange', () => { refreshRegion(true); render(); });
 window.addEventListener('focus', () => { refreshRegion(); render(); });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     refreshRegion();
     render();
-    void useGrantedLocation();
   }
 });
-void useGrantedLocation();
 
 // 首屏之后预加载 mini 地球（懒加载 chunk，主地球随后复用）
 window.setTimeout(initMiniGlobe, 900);

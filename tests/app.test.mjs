@@ -5,14 +5,13 @@ import { readFileSync } from 'node:fs';
 import { transformWithEsbuild } from 'vite';
 import * as cities from '../src/data/cities.ts';
 import * as clock from '../src/clock.ts';
-import * as zones from '../src/data/zones.ts';
 
 const localModule = {};
 const localCode = await transformWithEsbuild(
   readFileSync(new URL('../src/local.ts', import.meta.url), 'utf8'), 'local.ts', { format: 'cjs' },
 );
 vm.runInNewContext(localCode.code, {
-  module: localModule, require: name => ({ './clock': clock, './data/cities': cities, './data/zones': zones })[name],
+  module: localModule, require: name => ({ './clock': clock, './data/cities': cities })[name],
 });
 
 // 运行原入口，替换浏览器、计时器和 WebGL 边界，使用按钮和键盘事件操作页面。
@@ -80,7 +79,7 @@ function page({ tz = 'America/Los_Angeles', query = '', load, reduced = false,
     Date: class extends Date { constructor(value = now) { super(value); } static now() { return now; } },
     navigator: { languages, geolocation, permissions },
     document, window, URL, URLSearchParams, AbortController, __APP_VERSION__: 'test',
-    Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: tz }) }) },
+    Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: tz }) }), Locale: Intl.Locale },
     requestAnimationFrame() {}, require: name => modules[name], console,
   });
   return {
@@ -123,7 +122,7 @@ test('没有城市数据也能从分享链接飞回 UTC', async () => {
   app.advance(1900);
   app.advance(790);
   assert.deepEqual(app.calls, ['opened', 'zoom', 'closed']);
-  assert.match(app.get('hero-label').textContent, /冰岛/);
+  assert.match(app.get('hero-label').textContent, /中国/);
   assert.match(app.get('hero-meta').textContent, /^UTC/);
 });
 
@@ -151,7 +150,7 @@ test('固定偏移时区首次选城、回到本地、再次选城共享同一�
   assert.deepEqual(app.flights[1].target, home);
   finish();
   assert.equal(app.window.location.href, 'https://example.org/');
-  assert.equal(app.get('hero-label').textContent, '中国 · 北京时间');
+  assert.equal(app.get('hero-label').textContent, '本地时间 · 中国');
   assert.match(app.get('hero-meta').textContent, /Etc\/GMT-8 · UTC\+8/);
   await search('纽约');
   assert.deepEqual(app.flights[2].from, home);
@@ -197,23 +196,6 @@ test('本地链接、重复选城和地球点选均不会产生一次多余的�
   }
 });
 
-test('定位在中国境内但不在北京，也把中国选项视为本地', async () => {
-  const app = page({
-    tz: 'Asia/Shanghai',
-    geolocation: { getCurrentPosition(ok) { ok({ coords: { latitude: 31.23, longitude: 121.47 } }); } },
-    regionForCoordinates: async () => cities.cityByIso('CN'),
-  });
-  app.click('locate');
-  await flush();
-  app.click('globe-trigger');
-  await flush();
-  app.pick(cities.cityByIso('CN'));
-  assert.equal(app.get('back-local').hidden, true);
-  assert.equal(app.flights.length, 0);
-  assert.equal(app.get('locate').hidden, false);
-  assert.equal(app.window.location.href, 'https://example.org/');
-});
-
 test('从外地选回中国后直接恢复本地，再选同一时差的新加坡仍能返回', async () => {
   const app = page({ tz: 'Etc/GMT-8', query: '?city=jp' });
   app.click('globe-trigger');
@@ -240,36 +222,39 @@ test('同国可单独选择的城市仍然保留切换，系统地区变为当�
   assert.equal(app.window.location.href, 'https://example.org/');
 });
 
-test('设备定位更新后已经处于所选地区，不再显示回到本地', async () => {
-  const app = page({
-    tz: 'Etc/GMT-8', query: '?city=sg',
-    permissions: { query: async () => ({ state: 'granted' }) },
-    geolocation: { getCurrentPosition(ok) { ok({ coords: { latitude: 1.35, longitude: 103.82 } }); } },
-    regionForCoordinates: async () => cities.cityByIso('SG'),
-  });
-  await flush();
-  assert.equal(app.get('back-local').hidden, true);
-  assert.equal(app.window.location.href, 'https://example.org/');
-  assert.match(app.get('hero-label').textContent, /新加坡/);
-});
-
-test('首页优先使用当前时区，固定偏移只匹配同时差地区', () => {
+test('本地时间按系统时区自动确认，标签显示「本地时间 · 国家」', () => {
   for (const [tz, lang, expected] of [
-    ['Asia/Tokyo', 'zh-CN', '日本 · 东京时间'],
-    ['America/Los_Angeles', 'zh-CN', '美国 · 洛杉矶时间'],
-    ['Asia/Urumqi', 'en-US', '中国 · 乌鲁木齐时间'],
-    ['Etc/GMT-8', 'zh-CN', '中国 · 北京时间'],
-    ['Etc/GMT-8', 'zh-Hant-TW', '中国台湾 · 台北时间'],
-    ['Etc/GMT-8', 'en-SG', '新加坡时间'],
-    ['Etc/GMT-8', 'en-AU', '澳大利亚 · 珀斯时间'],
+    ['Asia/Tokyo', 'zh-CN', '本地时间 · 日本'],
+    ['America/Los_Angeles', 'zh-CN', '本地时间 · 美国'],
+    ['Asia/Urumqi', 'en-US', '本地时间 · 中国'],
+    ['Etc/GMT-8', 'zh-CN', '本地时间 · 中国'],
+    ['Etc/GMT-8', 'zh-Hant-TW', '本地时间 · 中国台湾'],
+    ['Etc/GMT-8', 'en-SG', '本地时间 · 新加坡'],
+    ['Etc/GMT-8', 'en-AU', '本地时间 · 澳大利亚'],
   ]) {
     const app = page({ tz, languages: [lang] });
     assert.equal(app.get('hero-label').textContent, expected);
     assert.ok(app.get('hero-meta').textContent.includes(tz));
+    assert.match(app.get('hero-meta').textContent, /UTC[+-]\d{1,2} · 日出/);
     assert.equal(app.get('back-local').hidden, true);
   }
   const unknown = page({ tz: 'Etc/GMT-8', languages: ['en-US'] });
-  assert.match(unknown.get('hero-meta').textContent, /UTC\+8 · 时区代表城市/);
+  assert.match(unknown.get('hero-meta').textContent, /UTC\+8 · 日出/);
+  assert.doesNotMatch(unknown.get('hero-meta').textContent, /代表城市|推断/);
+});
+
+test('启动和聚焦不再自动定位，本地时间只由系统时区决定', async () => {
+  let attempts = 0;
+  const app = page({
+    tz: 'Etc/GMT-8',
+    geolocation: { getCurrentPosition() { attempts += 1; } },
+    permissions: { query: async () => ({ state: 'granted' }) },
+  });
+  await flush();
+  app.window.emit('focus');
+  await flush();
+  assert.equal(attempts, 0);
+  assert.equal(app.get('hero-label').textContent, '本地时间 · 中国');
 });
 
 test('连续切换城市后，回到本地按点击时的系统地区飞行', async () => {
@@ -288,7 +273,7 @@ test('连续切换城市后，回到本地按点击时的系统地区飞行', as
   assert.equal(app.flights.at(-1).from.capital, '纽约');
   assert.equal(app.flights.at(-1).target.capital, '珀斯');
   for (const ms of [1900, 790, 460]) app.advance(ms);
-  assert.equal(app.get('hero-label').textContent, '澳大利亚 · 珀斯时间');
+  assert.equal(app.get('hero-label').textContent, '本地时间 · 澳大利亚');
   assert.match(app.get('hero-meta').textContent, /^Australia\/Perth · UTC\+8/);
   assert.equal(app.window.location.href, 'https://example.org/?lang=zh');
   assert.equal(app.get('back-local').hidden, true);
@@ -298,52 +283,16 @@ test('重新聚焦和跨分钟时同步系统时区，不改变正在浏览的�
   const app = page();
   app.setZone('Asia/Tokyo');
   app.window.emit('focus');
-  assert.match(app.get('hero-label').textContent, /东京/);
+  assert.match(app.get('hero-label').textContent, /日本/);
   app.setZone('Europe/Paris');
   app.tick(60000);
-  assert.match(app.get('hero-label').textContent, /巴黎/);
+  assert.match(app.get('hero-label').textContent, /法国/);
   const away = page({ query: '?city=jp', reduced: true });
   away.setZone('Europe/Paris');
   away.window.emit('focus');
   assert.match(away.get('hero-label').textContent, /东京/);
   away.click('back-local');
-  assert.match(away.get('hero-label').textContent, /巴黎/);
-});
-
-test('未授权不会主动弹窗，拒绝定位后仍能使用时区和地区', async () => {
-  let attempts = 0;
-  const app = page({
-    tz: 'Etc/GMT-8',
-    permissions: { query: async () => ({ state: 'prompt' }) },
-    geolocation: { getCurrentPosition(_, error) { attempts++; error(); } },
-  });
-  await flush();
-  assert.equal(attempts, 0);
-  app.click('locate');
-  await flush();
-  assert.equal(attempts, 1);
-  assert.match(app.get('hero-label').textContent, /北京/);
-  assert.match(app.get('location-status').textContent, /定位不可用/);
-});
-
-test('已授权时用设备位置校准返程，坐标不写入分享链接', async () => {
-  let place = { latitude: 39.9, longitude: 116.4 };
-  const app = page({
-    tz: 'Etc/GMT-8', query: '?city=jp',
-    permissions: { query: async () => ({ state: 'granted' }) },
-    geolocation: { getCurrentPosition(ok) { ok({ coords: place }); } },
-    regionForCoordinates: async lat => cities.cityByIso(lat > 10 ? 'CN' : 'SG'),
-  });
-  await flush();
-  assert.match(app.get('hero-label').textContent, /东京/);
-  place = { latitude: 1.35, longitude: 103.82 };
-  app.click('back-local');
-  await flush();
-  assert.equal(app.flights.at(-1).target.lat, 1.35);
-  assert.equal(app.flights.at(-1).target.lng, 103.82);
-  for (const ms of [1900, 790, 460]) app.advance(ms);
-  assert.match(app.get('hero-label').textContent, /新加坡/);
-  assert.equal(app.window.location.href, 'https://example.org/');
+  assert.match(away.get('hero-label').textContent, /法国/);
 });
 
 test('搜索结果跨分钟自动刷新，按回车切换到所选城市', () => {
@@ -399,7 +348,7 @@ test('淡出期间可以立即点击回到本地，旧弹窗不会拦截点击�
   assert.equal(app.flights.at(-1).target.country, '中国');
   app.advance(1900);
   app.advance(790);
-  assert.equal(app.get('hero-label').textContent, '中国 · 北京时间');
+  assert.equal(app.get('hero-label').textContent, '本地时间 · 中国');
 });
 
 test('正常完成飞行时只切换一次', async () => {

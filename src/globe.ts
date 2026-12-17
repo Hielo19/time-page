@@ -880,8 +880,7 @@ export class WorldGlobe {
     this.el.cardCapital.textContent = target.capital || target.tz;
     this.el.cardTime.textContent = `当地时间 ${snap.hhmm}`;
     this.el.cardMeta.textContent = `${snap.date} ${snap.weekday} · ${snap.offset}`;
-    this.el.cardNote.hidden = !('source' in target && (target.source === 'representative' || target.source === 'locale'));
-    if (!this.el.cardNote.hidden) this.el.cardNote.textContent = '按设备时区推断的代表城市';
+    this.el.cardNote.hidden = true;
   }
 
   /** 多时区国家：卡片里列出全部城市，点行即切换。 */
